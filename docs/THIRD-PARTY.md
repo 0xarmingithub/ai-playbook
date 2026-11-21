@@ -50,6 +50,12 @@ here. They show up in your own inventory (`playbook.ps1 inventory`).
 
 Server definitions can hold tokens. Never store them in a playbook repo: record names only.
 
+### Command-line tools
+
+| Tool | Source | What it does | Licence as recorded |
+|---|---|---|---|
+| `plonge` | `mattt/plonge` | Finds developer caches (`node_modules`, `.venv`, `target`, global package caches) and deletes only what passes its Git and in-use checks. Linux and macOS only. Use it in report-only mode on a timer and run `--apply` by hand. Pin a release and check its SHA-256 | MIT |
+
 ## 4. Skills others publish that are often adapted
 
 These are public projects whose skills have been adapted for private use. Copies are not included here. Install from
