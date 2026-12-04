@@ -10,7 +10,7 @@ Turn the last 7 days of real sessions into a short list of rule candidates. Prop
 ## Steps
 
 1. Run the helper. It is read-only and prints a condensed digest, so do not read raw `.jsonl` files:
-   `python ~/.claude/skills/transcript-mining/mine.py --days 7`
+   `python <base>/mine.py --days 7`, where `<base>` is the "Base directory for this skill" that Claude Code prints when the skill loads (for a plain copy, `~/.claude/skills/transcript-mining`)
    Add `--project <substring>` to limit to one workspace (a substring of the folder name under `~/.claude/projects`). Default `--days` is 7.
 2. For each hit worth acting on, open the surrounding transcript lines only as far as needed to learn the cause. Do not guess a cause from the count alone.
 3. Sort what you found into three groups:

@@ -1,0 +1,17 @@
+{
+  "name": "ai-playbook",
+  "owner": { "name": "ai-playbook" },
+  "description": "Generic Claude Code skills from the ai-playbook method: session start and end, double critique, branch hygiene, plus optional extras.",
+  "plugins": [
+    {
+      "name": "playbook-skills",
+      "source": "./shared",
+      "description": "Shared workflow skills: session-start, end-of-session, double-critique, branch-hygiene, pre-close-verification, directional-prompting, prod-deploy."
+    },
+    {
+      "name": "playbook-extras",
+      "source": "./extras",
+      "description": "Optional skills (plain-language, unslop, bro, x-read, transcript-mining, workspace-harness-audit, orchestrate-background-sessions), an Explore agent and an example output style. Hooks are not switched on; wire them by hand as extras/README.md says."
+    }
+  ]
+}

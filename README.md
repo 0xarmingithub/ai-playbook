@@ -131,6 +131,23 @@ which tells it which side changed. If both changed it reports CONFLICT and moves
 
 Your own copy will add `core/` (global files), `domains/<scope>/` (one folder per workspace) and, if you like, `ops/`.
 
+## Install the skills as a Claude Code plugin
+
+The repository is also a Claude Code plugin marketplace (`.claude-plugin/marketplace.json`). It offers two plugins:
+
+| Plugin | What it loads |
+|---|---|
+| `playbook-skills` | The 7 skills in `shared/`, shown as `playbook-skills:<name>` |
+| `playbook-extras` | The skills, the Explore agent and the output style in `extras/`. Its hooks are files only and stay off until you wire them |
+
+1. In Claude Code, run `/plugin marketplace add <owner>/ai-playbook`.
+2. Run `/plugin install playbook-skills@ai-playbook` (and `playbook-extras@ai-playbook` if you want it).
+3. Turn on auto-update for the marketplace in `/plugin`, Marketplaces, or add `"autoUpdate": true` to its `extraKnownMarketplaces` entry. Third-party marketplaces do not auto-update by default.
+
+No `version` is set, so every commit on the default branch is a new version. A plugin cannot carry a `CLAUDE.md` or `settings.json`: those still go through the engine. If you also copy a skill into `~/.claude/skills`, it shows twice; keep one.
+
+For a team, an owner can put the marketplace and `"enabledPlugins": {"playbook-skills@ai-playbook": true}` in server-managed settings, so every member gets it.
+
 ## Commands
 
 ```powershell

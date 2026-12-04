@@ -4,6 +4,8 @@ Taken from a working setup and cleaned of personal detail. Nothing here is insta
 the playbook engine. Read a file before you adopt it, then copy it into your own Claude folder (`~/.claude`) and,
 for a hook, wire it in `settings.json`. Add the ones you want to your own playbook repo's manifest like any other file.
 
+Or install the whole folder as a plugin: `/plugin install playbook-extras@ai-playbook` after `/plugin marketplace add <owner>/ai-playbook`. The plugin loads the skills, the agent and the output style. It does not switch the hooks on: wire them in `settings.json` as shown below. Skills that run a script find it through the "Base directory for this skill" line Claude Code prints when the skill loads.
+
 | Path | What it is | Install |
 |---|---|---|
 | `skills/unslop` | Cuts AI tells from prose. Rules 1 to 31 from the `unslop` skill (MIT), rules 32 to 41 from `blader/humanizer` (MIT); see the skill's last section | copy to `~/.claude/skills/unslop` |

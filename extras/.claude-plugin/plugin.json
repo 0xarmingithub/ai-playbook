@@ -1,0 +1,5 @@
+{
+  "name": "playbook-extras",
+  "description": "Optional skills, an Explore agent and an example output style from the ai-playbook method. Hooks are shipped as files only and are not active.",
+  "license": "MIT"
+}

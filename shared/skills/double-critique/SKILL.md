@@ -14,7 +14,7 @@ Standing rule: a deliverable in a class that matters gets a second and a third o
 same author, forced into an adversarial stance, before the reader sees it as final. This skill
 is the exact procedure.
 
-**Read `PROFILE.md` in this folder first.** It names the deliverable classes for this workspace,
+**Read `PROFILE.md` first:** the project's `.claude/skills/double-critique/PROFILE.md` if it exists, else `~/.claude/skills/double-critique/PROFILE.md`, else the one next to this file (when installed as a plugin, the folder holding this file is a read-only cache). It names the deliverable classes for this workspace,
 says whether the skill runs automatically, lists the repo rules a critique must check, and holds
 the worked examples. This file is identical in every workspace (it is installed from the shared
 playbook). Only `PROFILE.md` differs.
