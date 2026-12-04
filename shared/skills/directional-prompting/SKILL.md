@@ -68,6 +68,8 @@ A negation is fine when:
    pytest."
 3. The allowed space is too large to list and the forbidden space is small.
 4. A positive paraphrase would be vaguer than the plain ban.
+5. The prohibition carries a stated reason or a real incident: "Never send a partial PATCH to
+   the billing API; it wipes every omitted field." Keep the rule and put its reason beside it.
 
 ## Final read
 
