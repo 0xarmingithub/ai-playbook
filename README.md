@@ -122,11 +122,11 @@ which tells it which side changed. If both changed it reports CONFLICT and moves
 | Folder | What it holds |
 |---|---|
 | `tools/` | `playbook.ps1` (the engine), `manifest.json` (empty allow-list), `scan-allow.txt`, `health.ps1` (self-check), `check-templates.ps1` (lists unfilled markers), and the tests `test-scan.ps1`, `test-engine.ps1`, `test-health.ps1` |
-| `templates/` | Blank starting points: `manifest.example.json`, `redact.local.example.json`, `global-CLAUDE.md`, `workspace-CLAUDE.md`, `workspace-AGENTS.md`, `PROFILE.md`, `working-reference.md` (a current-state file), `gotchas-template.md` |
+| `templates/` | Blank starting points: `manifest.example.json`, `redact.local.example.json`, `global-CLAUDE.md`, `workspace-CLAUDE.md`, `workspace-AGENTS.md`, `PROFILE.md`, `working-reference.md` (a current-state file), `gotchas-template.md`, and `hooks/` (`precompact_snapshot.py`, `postcompact_handoff.py`: save a snapshot before compaction, then ask for a handoff after it) |
 | `shared/` | 7 shared skills (all generic), each installed identically into every workspace that wants it: `double-critique` (two-round self-review), `session-start`, `end-of-session`, `pre-close-verification`, `branch-hygiene`, `directional-prompting`, and `prod-deploy` (an optional template) |
 | `extras/` | Optional skills, hooks, an agent and an output style taken from a working setup (plain-language, unslop, read-size gate, and more). Read before adopting |
 | `vm-kit/` | Scripts and a guided prompt that turn a free cloud VM into a Claude workstation you control from your phone, with Google Drive sync |
-| `docs/` | `DESIGN.md` (why), `THIRD-PARTY.md` (what others made, and how to vet it), `SHARING.md` (before you publish), `RESTORE.md`, `LOADING.md` (what Claude Code loads and how to check), `SKILLS.md` (writing and testing a skill), `MEMORY.md` (notes and memory habits) |
+| `docs/` | `DESIGN.md` (why), `THIRD-PARTY.md` (what others made, and how to vet it), `SHARING.md` (before you publish), `RESTORE.md`, `LOADING.md` (what Claude Code loads and how to check), `SKILLS.md` (writing and testing a skill), `MEMORY.md` (notes and memory habits), `AI-SEARCH.md` (AI search and SEO: what to do first) |
 | `examples/` | `filled-global-CLAUDE.md`: a filled-in rule file to compare your own against |
 
 Your own copy will add `core/` (global files), `domains/<scope>/` (one folder per workspace) and, if you like, `ops/`.
