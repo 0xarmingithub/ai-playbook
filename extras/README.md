@@ -15,7 +15,7 @@ for a hook, wire it in `settings.json`. Add the ones you want to your own playbo
 | `skills/orchestrate-background-sessions` | Run a plan as a coordinator that starts one background session per unit of work | copy to `~/.claude/skills/orchestrate-background-sessions` |
 | `agents/Explore.md` | Read-only search agent on a cheap model | copy to `~/.claude/agents/Explore.md` |
 | `output-styles/example-contract.md` | A communication contract: answer first, plain language, reference codes (F1, D1, O1...). Edit it to your own taste | copy to `~/.claude/output-styles/` and set `"outputStyle"` in `settings.json` |
-| `hooks/` | Six hooks, listed below | copy to `~/.claude/hooks/` and add to `settings.json` |
+| `hooks/` | Three hooks, listed below. The compaction hooks live in `templates/hooks/` | copy to `~/.claude/hooks/` and add to `settings.json` |
 
 ## Hooks
 
@@ -24,8 +24,6 @@ for a hook, wire it in `settings.json`. Add the ones you want to your own playbo
 | `check-read-size.py` | `PreToolUse`, `Read\|Bash` | Blocks one huge file read from entering the context (over 24,000 bytes by default). Escape hatch: add `# fullread` to the command or pass `limit` to Read. Fails open. Its test file `test_check_read_size.py` runs with `python3 -I`; on Windows Git Bash 7 of its 32 cases fail in the source repository too, so run it on Linux |
 | `plain-language-always.sh` | `SessionStart` | Injects the plain-language rules into every session. Turn off with an empty file `~/.claude/.plain-language-off` |
 | `plain_language_gate.py` | `Stop` | Flags banned filler words in the last reply |
-| `precompact_snapshot.py` | `PreCompact` | Saves the last messages to `~/.cache/claude-precompact/` before compaction. The file can hold personal data; it never leaves the machine |
-| `postcompact_handoff.py` | `SessionStart`, matcher `compact` | After compaction, tells the session where the snapshot is and asks for a handoff note |
 
 Example `settings.json` wiring (use `python` on Windows, `python3` elsewhere, and your own home path):
 
@@ -33,11 +31,7 @@ Example `settings.json` wiring (use `python` on Windows, `python3` elsewhere, an
 {
   "hooks": {
     "PreToolUse": [{ "matcher": "Read|Bash", "hooks": [{ "type": "command", "command": "python3 ~/.claude/hooks/check-read-size.py", "timeout": 10 }] }],
-    "SessionStart": [
-      { "hooks": [{ "type": "command", "command": "sh ~/.claude/hooks/plain-language-always.sh" }] },
-      { "matcher": "compact", "hooks": [{ "type": "command", "command": "python3 ~/.claude/hooks/postcompact_handoff.py" }] }
-    ],
-    "PreCompact": [{ "hooks": [{ "type": "command", "command": "python3 ~/.claude/hooks/precompact_snapshot.py", "timeout": 30 }] }],
+    "SessionStart": [{ "hooks": [{ "type": "command", "command": "sh ~/.claude/hooks/plain-language-always.sh" }] }],
     "Stop": [{ "hooks": [{ "type": "command", "command": "python3 ~/.claude/hooks/plain_language_gate.py", "timeout": 10 }] }]
   }
 }
