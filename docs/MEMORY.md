@@ -50,3 +50,12 @@ workspace. Keep the pattern and the fix.
 
 Whether to publish sanitized gotcha files in a public repo is a separate decision. This repository
 ships only the template, not anyone's gotchas.
+
+## Automated memory distillation (reviewed, not adopted by default)
+
+Vendors publish recipes that distil finished session transcripts into a shared memory store on a schedule.
+Before adopting one, check: (1) where transcripts go (outside upload, retention, zero-data-retention
+eligibility), (2) whether writes are reviewed before the next session reads them (injection and
+secret-leak path), (3) paid API or beta access, (4) cost per batch from the vendor's own figures.
+Default: keep distillation local and propose-only (a weekly transcript review that suggests rule or
+memory edits for a human to approve).

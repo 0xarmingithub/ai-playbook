@@ -15,7 +15,7 @@ Add a marketplace once, then install: `/plugin marketplace add <owner/repo>` the
 |---|---|---|---|
 | `codex` | `openai/codex-plugin-cc` | Hands tasks to OpenAI Codex as a second reviewer or implementer | not recorded |
 | `i-have-adhd` | `ayghri/i-have-adhd` | Shapes every answer for an ADHD reader: next action first, numbered steps, short lists | not recorded |
-| `mattpocock-skills` | `mattpocock/skills` | Engineering skills: TDD, diagnosing bugs, code review, grilling, specs, tickets, handoff | not recorded |
+| `mattpocock-skills` | `mattpocock/skills` | Engineering skills: TDD, diagnosing bugs, code review, grilling, specs, tickets, handoff | MIT (checked 2026-12-04; installed 1.3.1, upstream 1.3.2) |
 | `show-me` | `humanlayer/skills` | Visual explanations | not recorded |
 
 Anthropic's own marketplaces: `anthropics/claude-plugins-official`, `anthropics/knowledge-work-plugins`,
@@ -30,7 +30,9 @@ These sit in `~/.claude/skills`. Find them at the source and install them yourse
 | `archify` | Architecture, workflow and sequence diagrams as standalone HTML | author `tt-a1i`, MIT, based on `Cocoon-AI/architecture-diagram-generator` (MIT) |
 | `diagram-design` | 27 branded diagram types as HTML/SVG | MIT; author not recorded |
 | `fde-engagement`, `fde-readout` | Forward-deployed-engineering delivery lifecycle; decision readouts | author `likamrat`, MIT |
-| `hallmark` | Anti-"AI slop" design rules for pages and redesigns | version 1.1.0; licence and source not recorded |
+| `hallmark` | Anti-"AI slop" design rules for pages and redesigns | installed 1.1.0; upstream Nutlope/hallmark, MIT, now v2 (2.0.0); scan before update |
+| `tstack` (t3dotgg/tstack) | PR and CI flow skills (`babysit-pr` watcher, `file-pr`, `council`). Reviewed 2026-12, not installed: `full-send` grants auto-merge and overrides ask-first rules; `council` needs three model providers | MIT |
+| `independent-review` (phuryn/product-engineering) | Fresh read-only reviewer that never saw the build; findings are claims; re-review after each fix. Idea only, wrapper not installed | MIT |
 | `claude-api` | Reference for the Claude API and SDKs | Anthropic; terms in the skill's `LICENSE.txt` |
 | `codebase-memory` | Companion skill for the `codebase-memory-mcp` server (section 3) | source not recorded |
 | `kimi-webbridge` | Controls your real browser through the Kimi browser extension | needs that extension; licence not recorded |

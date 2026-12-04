@@ -42,6 +42,12 @@ material in a neighbouring file the body points to, so it loads only when needed
 - **Positive wording.** Write each step as an action. The `directional-prompting` skill shows how.
 - **Specifics live beside the skill.** For a skill installed unchanged in several workspaces, put
   the differences in a `PROFILE.md` next to it. Never fork the shared file.
+- **A check after every step.** Each step names one objective and a check that shows it worked before
+  the next step starts.
+- **A failure table.** List known failures and the fix for each; "try again" is not a fix.
+- **Measured, not felt.** Replay the same real prompts with and without the skill and compare the
+  answers blind. Report pass counts over several runs, not a single run, and retire or shorten a skill
+  that no longer wins.
 
 ## Test that it fires
 
