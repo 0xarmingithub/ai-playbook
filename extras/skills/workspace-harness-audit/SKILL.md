@@ -1,5 +1,5 @@
 ---
-name: harness-audit
+name: workspace-harness-audit
 description: Audit the current workspace's agent harness (CLAUDE.md/AGENTS.md, fixed commands, self-check, tool-enforced rules, progress/handoff, doc freshness) against a tiered checklist, then propose a plan and wait for approval.
 disable-model-invocation: true
 ---

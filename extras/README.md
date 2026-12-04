@@ -11,7 +11,7 @@ for a hook, wire it in `settings.json`. Add the ones you want to your own playbo
 | `skills/bro` | One-line command: restate the last message in plain words, no jargon | copy to `~/.claude/skills/bro` |
 | `skills/x-read` | Reads X/Twitter posts in full instead of a summary (`scripts/x_read.py`) | copy to `~/.claude/skills/x-read` |
 | `skills/transcript-mining` | Weekly review of recent sessions: repeated mistakes, failing commands, user corrections. Proposes rule changes, writes none | copy to `~/.claude/skills/transcript-mining` |
-| `skills/harness-audit` | Read-only audit of how a project is set up for coding agents, with a short article on the method | copy to `~/.claude/skills/harness-audit` |
+| `skills/workspace-harness-audit` | Read-only audit of how a project is set up for coding agents, with a short article on the method | copy to `~/.claude/skills/workspace-harness-audit` |
 | `skills/orchestrate-background-sessions` | Run a plan as a coordinator that starts one background session per unit of work | copy to `~/.claude/skills/orchestrate-background-sessions` |
 | `agents/Explore.md` | Read-only search agent on a cheap model | copy to `~/.claude/agents/Explore.md` |
 | `output-styles/example-contract.md` | A communication contract: answer first, plain language, reference codes (F1, D1, O1...). Edit it to your own taste | copy to `~/.claude/output-styles/` and set `"outputStyle"` in `settings.json` |

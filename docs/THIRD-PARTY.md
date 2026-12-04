@@ -33,7 +33,6 @@ These sit in `~/.claude/skills`. Find them at the source and install them yourse
 | `hallmark` | Anti-"AI slop" design rules for pages and redesigns | installed 2.0.0 (updated 2026-12-04 after static scan: low risk; its image script sends prompts to a paid image API, never run it unasked); upstream Nutlope/hallmark, MIT |
 | `tstack` (t3dotgg/tstack) | PR and CI flow skills (`babysit-pr` watcher, `file-pr`, `council`). Reviewed 2026-12, not installed: `full-send` grants auto-merge and overrides ask-first rules; `council` needs three model providers | MIT |
 | `independent-review` (phuryn/product-engineering) | Fresh read-only reviewer that never saw the build; findings are claims; re-review after each fix. Idea only, wrapper not installed | MIT |
-| `claude-api` | Reference for the Claude API and SDKs | Anthropic; terms in the skill's `LICENSE.txt` |
 | `codebase-memory` | Companion skill for the `codebase-memory-mcp` server (section 3) | source not recorded |
 | `kimi-webbridge` | Controls your real browser through the Kimi browser extension | needs that extension; licence not recorded |
 | `skill-doctor` | Grades your skills from real conversation history | licence and source not recorded |
