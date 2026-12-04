@@ -1,0 +1,8 @@
+[Unit]
+Description=Phone alerts: check Remote Control and sync services, push problems through ntfy
+After=network-online.target
+
+[Service]
+Type=oneshot
+User=__USER__
+ExecStart=/bin/bash __HOME__/bin/rc-health.sh

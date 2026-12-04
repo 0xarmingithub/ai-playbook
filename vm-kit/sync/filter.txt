@@ -1,0 +1,27 @@
+# rclone filter file (first match wins). + = sync, - = never sync.
++ .env.example
++ **/.env.example
++ **/.env.sample
+- .git
+- .git/**
+- .git-old*/**
+- node_modules/**
+- .venv*/**
+- venv*/**
+- __pycache__/**
+- *.pyc
+- .pytest_cache/**
+- .mypy_cache/**
+- .ruff_cache/**
+- .env
+- .env.*
+- secrets/**
+- secrets
+- **/secrets/**
+- *.key
+- *.pem
+- *.ppk
+- *.session
+- *.session-journal
+- .claude/worktrees/**
+- .claude/settings.local.json

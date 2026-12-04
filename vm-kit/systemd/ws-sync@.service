@@ -1,0 +1,17 @@
+# Safety-net full pass (rclone bisync of the whole job, every N seconds from ws.conf). Instance name = job name.
+# Edit User= and the paths if your login is not "ubuntu".
+[Unit]
+Description=Drive two-way sync (full pass) for job %i
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=ubuntu
+Environment=HOME=/home/ubuntu
+ExecStart=/home/ubuntu/bin/ws-sync.sh %i
+Restart=always
+RestartSec=30
+Nice=10
+
+[Install]
+WantedBy=multi-user.target

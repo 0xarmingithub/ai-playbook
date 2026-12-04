@@ -1,0 +1,16 @@
+# Event-driven sync daemon: local inotify + Drive changes feed -> sync only the folder that changed (seconds).
+[Unit]
+Description=Event-driven two-way Drive sync (all jobs, seconds)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=ubuntu
+Environment=HOME=/home/ubuntu
+ExecStart=/usr/bin/python3 /home/ubuntu/bin/ws-rt.py
+Restart=always
+RestartSec=15
+Nice=5
+
+[Install]
+WantedBy=multi-user.target

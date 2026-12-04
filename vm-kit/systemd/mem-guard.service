@@ -1,0 +1,16 @@
+[Unit]
+Description=Kill the biggest process when memory pressure (PSI) stays high
+After=multi-user.target
+
+[Service]
+User=ubuntu
+ExecStart=/bin/bash /home/ubuntu/bin/mem-guard.sh
+Restart=always
+RestartSec=5
+# Must keep running when the machine is starved, and must not be the first thing the kernel kills.
+Nice=-10
+OOMScoreAdjust=-900
+MemoryMax=64M
+
+[Install]
+WantedBy=multi-user.target

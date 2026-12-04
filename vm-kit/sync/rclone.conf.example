@@ -1,0 +1,26 @@
+# ~/.config/rclone/rclone.conf  (chmod 600). Three remotes, same Google login, different roots.
+# Fill client_id / client_secret with YOUR OAuth client and token with the JSON line printed by `rclone authorize`.
+[gd]
+type = drive
+scope = drive
+client_id = <your-client-id>.apps.googleusercontent.com
+client_secret = <your-client-secret>
+token = {"access_token":"...","token_type":"Bearer","refresh_token":"...","expiry":"..."}
+
+# A folder somebody else shared with you: use that folder's ID as the root (open it in Drive; the ID is the last part of the URL).
+[gd_shared]
+type = drive
+scope = drive
+client_id = <same as above>
+client_secret = <same as above>
+root_folder_id = <shared-folder-id>
+token = <same token line as above>
+
+# A Shared Drive: team_drive is the Shared Drive's ID (`rclone backend drives gd:` lists them).
+[gd_team]
+type = drive
+scope = drive
+client_id = <same as above>
+client_secret = <same as above>
+team_drive = <shared-drive-id>
+token = <same token line as above>

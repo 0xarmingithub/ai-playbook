@@ -1,0 +1,27 @@
+# One Claude Code Remote Control server per workspace. Instance name = workspace folder under ~/ws.
+# Per-instance settings live in ~/.config/claude-rc/<instance>.env :   RC_NAME=<name shown on the phone>   RC_SPAWN=--spawn worktree|--spawn same-dir|(empty)
+# Keep "--spawn" LAST in ExecStart (the Windows health scripts match on that).
+[Unit]
+Description=Claude Code Remote Control server (%i)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=ubuntu
+WorkingDirectory=/home/ubuntu/ws/%i
+Environment=HOME=/home/ubuntu
+Environment=PATH=/home/ubuntu/.local/bin:/home/ubuntu/.grok/bin:/usr/local/bin:/usr/bin:/bin
+EnvironmentFile=/home/ubuntu/.config/claude-rc/%i.env
+ExecStart=/usr/local/bin/claude remote-control --name ${RC_NAME} --permission-mode auto $RC_SPAWN
+Restart=always
+RestartSec=20
+# Memory cap per workspace (VM has ~12 GB). A runaway child (an ffmpeg once reached 9.4 GB) is killed inside this
+# cgroup instead of freezing the whole machine. Swap is capped too, or the process just spills into swap.
+MemoryMax=8G
+MemorySwapMax=2G
+# One OOM kill must not stop the whole unit: tmux and every claude-start-session session live in it, and the
+# default OOMPolicy=stop killed them all on 2026-11-15 20:46 UTC. The kernel still kills the biggest process.
+OOMPolicy=continue
+
+[Install]
+WantedBy=multi-user.target

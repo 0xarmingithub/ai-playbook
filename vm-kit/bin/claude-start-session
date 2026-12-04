@@ -1,0 +1,27 @@
+#!/usr/bin/env bash
+# claude-start-session  (added 2026-11-08)
+# Starts a new Claude session on this Linux machine in ~/ws/<workspace>, in tmux, with
+# Remote Control on and in auto mode, so any session (PC or VM) can message it.
+# The task goes in a prompt file, so quotes in it never pass through a command line.
+# The PC uses it over SSH:  ssh <vm> claude-start-session <workspace> <name> "<task>" [<from>]
+#
+# Usage: claude-start-session <workspace> <session-name> "<task>" [<from-session-name>]
+# Model (2026-11-14): Sonnet 5.5 at medium effort by default. Sessions whose task is architecture,
+# security review, payment logic or coordination start on Opus: CS_MODEL=opus claude-start-session ...
+# Env: CS_MODEL (sonnet|opus|fable, default sonnet), CS_EFFORT (low|medium|high, default medium)
+set -euo pipefail
+[ $# -ge 3 ] || { echo "usage: $0 <workspace> <session-name> \"<task>\" [<from>]" >&2; exit 2; }
+ws="$1"; name="$(printf '%s' "$2" | tr -c 'A-Za-z0-9_-' '-' | cut -c1-48)"; task="$3"; from="${4:-}"
+dir="$HOME/ws/$ws"
+model="${CS_MODEL:-sonnet}"; effort="${CS_EFFORT:-medium}"
+case "$model" in sonnet|opus|fable) ;; *) echo "CS_MODEL must be sonnet, opus or fable" >&2; exit 2;; esac
+case "$effort" in low|medium|high) ;; *) echo "CS_EFFORT must be low, medium or high" >&2; exit 2;; esac
+[ -d "$dir" ] || { echo "no such workspace: $dir (have: $(ls "$HOME/ws" | tr '\n' ' '))" >&2; exit 1; }
+pd="$HOME/.cache/claude-start"; mkdir -p "$pd"
+pf="$pd/$(date -u +%Y%m%d-%H%M%S)-$name.md"
+printf '%s\n' "$task" > "$pf"
+[ -n "$from" ] && printf '\nThis session was started at the request of the session named "%s". When you finish, or if you are blocked, report back to it with SendMessage. If ListAgents does not show that name, send to the row whose title matches this task'"'"'s topic and say in the message which row you chose. If no row or more than one row fits, tell the user instead of guessing.\n' "$from" >> "$pf"
+claude_bin="$(command -v claude || echo "$HOME/.local/bin/claude")"
+tmux new-session -d -s "cs-$name" -x 200 -y 50 -c "$dir" \
+  "$claude_bin --remote-control '$name' --permission-mode auto --model $model --effort $effort 'Read the file $pf and follow it exactly. It is your whole task.'"
+echo "started '$name' ($model, $effort) in $dir (tmux session cs-$name, prompt $pf)"

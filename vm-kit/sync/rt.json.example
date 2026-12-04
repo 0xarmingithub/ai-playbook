@@ -1,0 +1,15 @@
+{
+  "poll_seconds": 3,
+  "debounce_seconds": 1.2,
+  "workers": 3,
+  "sweep_seconds": 900,
+  "sweep_remove": "report",
+  "sweep_max_removals": 3,
+  "jobs": [
+    {"name": "Ws1", "remote": "gd:Path/To/Workspace1", "local": "/home/ubuntu/ws/Ws1", "filter": "filter.txt"},
+    {"name": "Ws2", "remote": "gd_shared:Sub/Folder", "local": "/home/ubuntu/ws/Ws2", "filter": "filter.txt"},
+    {"name": "Ws3", "remote": "gd_team:Folder/On/Shared Drive", "local": "/home/ubuntu/ws/Ws3", "filter": "filter.txt"},
+    {"name": "Ws4", "remote": "gd:Path/To/Workspace4", "local": "/home/ubuntu/ws/Ws4", "filter": "filter-nodata.txt", "extra_exclude": "/ws/Ws4/data(/|$)"},
+    {"name": "Ws4data", "remote": "gd:Path/To/Workspace4/data", "local": "/home/ubuntu/ws/Ws4/data", "filter": "filter.txt"}
+  ]
+}

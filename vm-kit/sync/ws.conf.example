@@ -1,0 +1,7 @@
+# Safety-net full passes (ws-sync.sh). Format:  JobName|rclone-remote-path|interval-seconds|local-dir-under-~/ws|filter-file|watch(yes/no)
+# Keep watch=no when ws-rt.py runs; intervals are long on purpose (a full pass of a 10k-file tree takes about 2.5 minutes).
+Ws1|gd:Path/To/Workspace1|900|Ws1|filter.txt|no
+Ws2|gd_shared:Sub/Folder|900|Ws2|filter.txt|no
+Ws3|gd_team:Folder/On/Shared Drive|900|Ws3|filter.txt|no
+Ws4|gd:Path/To/Workspace4|3600|Ws4|filter-nodata.txt|no
+Ws4data|gd:Path/To/Workspace4/data|7200|Ws4/data|filter.txt|no

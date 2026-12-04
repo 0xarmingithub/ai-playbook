@@ -1,0 +1,27 @@
+# Example: same as filter.txt but "data" is excluded, so a second job can sync data/ on a slow timer. First match wins.
++ .env.example
++ **/.env.example
++ **/.env.sample
+- data/**
+- data
+- .git
+- .git/**
+- .git-old*/**
+- node_modules/**
+- .venv*/**
+- venv*/**
+- __pycache__/**
+- *.pyc
+- .pytest_cache/**
+- .mypy_cache/**
+- .ruff_cache/**
+- .env
+- .env.*
+- **/secrets/**
+- *.key
+- *.pem
+- *.ppk
+- *.session
+- *.session-journal
+- .claude/worktrees/**
+- .claude/settings.local.json

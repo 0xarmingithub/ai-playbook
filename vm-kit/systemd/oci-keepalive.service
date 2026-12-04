@@ -1,0 +1,16 @@
+[Unit]
+Description=Oracle keep-alive: periodic CPU burn so the VM is not judged idle
+After=multi-user.target
+
+[Service]
+Type=simple
+ExecStart=/usr/local/bin/oci-keepalive.sh
+Nice=19
+CPUWeight=1
+IOSchedulingClass=idle
+MemoryMax=64M
+Restart=always
+RestartSec=10
+
+[Install]
+WantedBy=multi-user.target
