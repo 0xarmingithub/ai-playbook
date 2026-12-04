@@ -16,8 +16,9 @@ param()
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 
+$PsExe = (Get-Process -Id $PID).Path   # the PowerShell that runs this file (Windows PowerShell or pwsh)
 $repo = Split-Path -Parent $PSScriptRoot
-$tmp  = Join-Path $env:TEMP ('playbook-scan-test-' + [guid]::NewGuid().ToString('N'))
+$tmp  = Join-Path ([IO.Path]::GetTempPath()) ('playbook-scan-test-' + [guid]::NewGuid().ToString('N'))
 New-Item -ItemType Directory -Path $tmp | Out-Null
 
 # Expect = the rule name that must be reported for the file, or '' when the file must be clean.
@@ -43,7 +44,7 @@ try {
     [IO.File]::WriteAllText((Join-Path $tmp (Join-Path $folder $c.File)), ($c.Text + "`n"), (New-Object Text.UTF8Encoding($false)))
   }
 
-  $out = (& powershell -NoProfile -File (Join-Path $tmp 'tools\playbook.ps1') scan 2>&1 | Out-String)
+  $out = (& $PsExe -NoProfile -File (Join-Path $tmp 'tools/playbook.ps1') scan 2>&1 | Out-String)
   if ($out -notmatch 'SCAN FAILED|Scan: clean') { Write-Host 'FAIL: the scan produced no verdict'; exit 1 }
 
   # Hit lines look like: mutation-probe/p1-token.md:1:github-token. A file can carry several rules.

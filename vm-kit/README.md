@@ -66,13 +66,13 @@ Where a script comment says "PC", read "another computer of yours (optional)".
 | 1 upgrade, reboot | `01-upgrade.sh` | 15 min | run it detached, wait for `UPGRADE-DONE` |
 | 2 hostname | `02-set-hostname.sh` | 1 min | |
 | 3 Tailscale | `03-tailscale-install.sh`, then `tailscale up` | 10 min | approve the login URL; disable key expiry for the server; test a NEW connection over the tailnet |
-| 4 close public SSH | `04-close-public-ssh.sh`, plus remove the port-22 rule in the cloud console | 10 min | only after step 3 works; run it through the tailnet address |
+| 4 close public SSH | Oracle images only: `04-close-public-ssh.sh` (it stops with ABORT if Tailscale's firewall chain is missing, which is its safety check), plus remove the port-22 rule in the cloud console | 10 min | only after step 3 works; run it through the tailnet address. On another cloud, close port 22 in that cloud's firewall instead |
 | 5 swap and zram | `05-swap-zram.sh` | 2 min | skip zram on 1 GB shapes |
-| 6 developer tools | `06-dev-tools.sh` | 6 min | |
+| 6 developer tools | `06-dev-tools.sh` (lean set); `WITH_EXTRAS=1` adds PHP, ffmpeg, OCR, a headless browser and other vendors' CLIs | 3 min lean, 10 min with extras | run it detached |
 | 7 rclone and Drive | `07-rclone-install.sh` | 15 min | authorise Google Drive once (below) |
-| 8 sync | `08-install-sync.sh`, then edit `rt.json` | 1 h, mostly waiting | choose the first-sync direction yourself; dry run first |
-| 9 Claude config | log in with `claude` then `/login`; `09-claude-config.sh` is optional (edit its lists first) | 30 min | the login |
-| 10 servers | `10-remote-control.sh rc.table` | 5 min | check the phone |
+| 8 sync | `scp -r vm-kit <vm>:~/`, then `bash ~/vm-kit/scripts/08-install-sync.sh`, then edit `rt.json` | 1 h, mostly waiting | choose the first-sync direction yourself; dry run first |
+| 9 Claude config | log in with `claude` then `/login`, then `bash 09-claude-config.sh`. It pre-accepts folder trust and sets auto mode; `WITH_HELPERS=1` also installs two optional tools | 10 min | the login |
+| 10 servers | `10-remote-control.sh rc.table` (one line per project: `Folder\|NameOnPhone\|--spawn same-dir`). Needs the step 9 login: without it each server stops with "You must be logged in to use Remote Control" | 5 min | check the phone |
 | check | `verify.sh`, reboot once, run it again | 5 min | every service must come back by itself |
 | alerts | `14-health-notify.sh` | 5 min | optional; the ntfy topic name is a secret |
 
@@ -92,6 +92,17 @@ The token has full Drive scope for the Google account that approved it; revoke i
 2. Dry run first and read the file counts and what would be deleted. Then baseline each job once: `rclone bisync ... --resync --resync-mode newer` (no deletes, newer wins). Run it detached for a big tree.
 3. `sudo systemctl enable --now ws-rt`. Test both directions with a throw-away file, then delete it and confirm it vanishes everywhere.
 4. In each project's git repo on the VM: `git config core.autocrlf true` if files also come from a Windows computer.
+
+## What was tested (2026-12-04)
+
+A throwaway Ubuntu 24.04 ARM VM (2 CPU, 8 GB) on another cloud, deleted afterwards. Steps 1, 2, 3 (install only), 5, 6, 7, 8
+(files and units), 9, 10 (up to the login), 14 and `verify.sh` ran; a reboot brought the alert timer, memory guard and
+earlyoom back by themselves. The sync filter was tested with a local folder standing in for Drive: no secret-looking file
+reached the other side, and files moved both ways.
+
+Not tested, because they need a human or the real service: the Tailscale login, step 4 on an Oracle image, the Google Drive
+authorisation and live sync (`ws-rt` against Drive), the Claude login, a real Remote Control session from a phone, and the
+x86 download names (checked against the release lists only).
 
 ## Day-2 operations
 
@@ -113,6 +124,7 @@ The token has full Drive scope for the Google account that approved it; revoke i
 - Drive-native documents (`.gdoc`, `.gsheet`) are skipped.
 - A project's own hooks may be Windows-only and make every new phone session fail ("Remote Control didn't finish connecting"). Read a repo's hooks before the first phone session.
 - Virtual environments are never synced. Rebuild each on the VM.
+- `MemoryMax` in `systemd/claude-rc@.service` is sized for about 8 GB or more. On a small VM lower it to roughly 60 to 70% of RAM divided by the number of servers.
 - A free VM that stays almost idle for about 7 days can be reclaimed by the cloud provider; `extras/oci-keepalive.sh` keeps it busy.
 - `rclone config update` hangs without a terminal; edit `rclone.conf` directly.
 

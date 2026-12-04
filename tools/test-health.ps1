@@ -28,15 +28,16 @@ param()
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 
+$PsExe = (Get-Process -Id $PID).Path   # the PowerShell that runs this file (Windows PowerShell or pwsh)
 $repo = Split-Path -Parent $PSScriptRoot
-$tmp  = Join-Path $env:TEMP ('playbook-health-test-' + [guid]::NewGuid().ToString('N'))
+$tmp  = Join-Path ([IO.Path]::GetTempPath()) ('playbook-health-test-' + [guid]::NewGuid().ToString('N'))
 $utf8 = New-Object Text.UTF8Encoding($false)
 
 function Invoke-Health {
   # Runs the copy's health.ps1. Returns the exit code, the output lines and the failed count.
   param([string]$Root)
   $ErrorActionPreference = 'Continue'
-  $out = (& powershell -NoProfile -File (Join-Path $Root 'tools\health.ps1') 2>&1 | Out-String)
+  $out = (& $PsExe -NoProfile -File (Join-Path $Root 'tools/health.ps1') 2>&1 | Out-String)
   $code = $LASTEXITCODE
   $lines = @(($out -split "`r?`n") | ForEach-Object { $_.TrimEnd() } | Where-Object { $_ -match '\S' })
   $failed = -1

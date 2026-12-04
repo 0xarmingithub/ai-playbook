@@ -1,12 +1,12 @@
 #!/bin/bash
 # STEP 8 - install the Drive sync daemon, its filters, example configs and the systemd units. Does NOT start anything.
-# Upload the kit first (from the PC, in the kit's linux folder):
-#   ssh <vm> 'mkdir -p /tmp/linux-kit' && scp -r sync systemd <vm>:/tmp/linux-kit/
-# Then on the VM:   KIT=/tmp/linux-kit bash 08-install-sync.sh
+# Upload the kit first (the whole vm-kit folder), for example: scp -r vm-kit <vm>:~/
+#   (KIT defaults to the folder above this script.)
+# Then on the VM:   bash ~/vm-kit/scripts/08-install-sync.sh
 # Afterwards (README step 8): edit ~/.config/ws-sync/rt.json and ws.conf, create ~/.config/rclone/rclone.conf, make the
 # baseline runs, and only then `sudo systemctl enable --now ws-rt ws-sync@<Job> ...`.
 set -e
-KIT="${KIT:-/tmp/linux-kit}"
+KIT="${KIT:-$(cd "$(dirname "$0")/.." && pwd)}"
 [ -d "$KIT/sync" ] && [ -d "$KIT/systemd" ] || { echo "missing $KIT/sync or $KIT/systemd"; exit 1; }
 mkdir -p "$HOME/bin" "$HOME/.config/ws-sync" "$HOME/.config/claude-rc" "$HOME/ws" "$HOME/.cache/rclone/bisync-rt"
 install -m 755 "$KIT/sync/ws-rt.py" "$KIT/sync/ws-sync.sh" "$HOME/bin/"

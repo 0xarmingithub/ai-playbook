@@ -26,6 +26,7 @@ param()
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 
+$PsExe = (Get-Process -Id $PID).Path   # the PowerShell that runs this file (Windows PowerShell or pwsh)
 $repo = Split-Path -Parent $PSScriptRoot
 $script:Failed = 0
 $script:Passed = 0
@@ -103,12 +104,12 @@ else {
 }
 
 # 5. Sensitive-data scan on this repository
-$scanOut = (& powershell -NoProfile -File (Join-Path $repo 'tools\playbook.ps1') scan 2>&1 | Out-String)
+$scanOut = (& $PsExe -NoProfile -File (Join-Path $repo 'tools/playbook.ps1') scan 2>&1 | Out-String)
 if ($scanOut -match 'Scan: clean') { Write-Check 'PASS' 'Sensitive-data scan is clean' }
 else { Write-Check 'FAIL' 'Sensitive-data scan is clean' @(($scanOut -split "`r?`n") | Where-Object { $_ -match '^\s+\S+:\d+:' }) }
 
 # 6. Mutation test of the scan
-$mutOut = (& powershell -NoProfile -File (Join-Path $repo 'tools\test-scan.ps1') 2>&1 | Out-String)
+$mutOut = (& $PsExe -NoProfile -File (Join-Path $repo 'tools/test-scan.ps1') 2>&1 | Out-String)
 if ($LASTEXITCODE -eq 0 -and $mutOut -match 'PASS:') { Write-Check 'PASS' 'Scan mutation test (planted values)' }
 else { Write-Check 'FAIL' 'Scan mutation test (planted values)' @(($mutOut -split "`r?`n") | Where-Object { $_ -match '\S' }) }
 
@@ -144,7 +145,7 @@ function Get-SkillFrontmatter {
   return $r
 }
 
-$skillsDir = Join-Path $repo 'shared\skills'
+$skillsDir = Join-Path $repo 'shared/skills'
 $skillFolders = @()
 if (Test-Path -LiteralPath $skillsDir -PathType Container) { $skillFolders = @(Get-ChildItem -LiteralPath $skillsDir -Directory) }
 if ($skillFolders.Count -eq 0) { Write-Check 'SKIP' 'Skill folders have a valid SKILL.md' @('no folders under shared/skills') }
@@ -206,19 +207,19 @@ else {
 # 10. The template checker works: it finds markers in the shipped (blank) templates, none in a clean file.
 #     The shipped templates are blanks, so they SHOULD still contain <<FILL ...>> markers. Finding at
 #     least one proves the checker can go red; a clean temp file proves it can also go green.
-$checker = Join-Path $repo 'tools\check-templates.ps1'
+$checker = Join-Path $repo 'tools/check-templates.ps1'
 if (-not (Test-Path -LiteralPath $checker -PathType Leaf)) { Write-Check 'SKIP' 'Template checker finds markers and clears a clean file' @('tools/check-templates.ps1 is missing') }
 elseif (-not (Test-Path -LiteralPath (Join-Path $repo 'templates') -PathType Container)) { Write-Check 'SKIP' 'Template checker finds markers and clears a clean file' @('templates/ is missing') }
 else {
   $problems = @()
-  $out1 = (& powershell -NoProfile -File $checker -Path (Join-Path $repo 'templates') 2>&1 | Out-String)
+  $out1 = (& $PsExe -NoProfile -File $checker -Path (Join-Path $repo 'templates') 2>&1 | Out-String)
   $code1 = $LASTEXITCODE
   if ($code1 -ne 1) { $problems += ('against templates/ it exited {0}, expected 1' -f $code1) }
   if ($out1 -notmatch '(?m)^([1-9]\d*) markers? in ') { $problems += 'against templates/ it did not report at least one marker' }
-  $clean = Join-Path $env:TEMP ('playbook-clean-' + [guid]::NewGuid().ToString('N') + '.md')
+  $clean = Join-Path ([IO.Path]::GetTempPath()) ('playbook-clean-' + [guid]::NewGuid().ToString('N') + '.md')
   try {
     [IO.File]::WriteAllText($clean, "# A file with no markers`nNothing to fill here.`n", (New-Object Text.UTF8Encoding($false)))
-    $out2 = (& powershell -NoProfile -File $checker -Path $clean 2>&1 | Out-String)
+    $out2 = (& $PsExe -NoProfile -File $checker -Path $clean 2>&1 | Out-String)
     $code2 = $LASTEXITCODE
     if ($code2 -ne 0) { $problems += ('against a marker-free file it exited {0}, expected 0' -f $code2) }
     if ($out2 -notmatch '(?m)^0 markers in ') { $problems += 'against a marker-free file it did not report "0 markers"' }
@@ -228,10 +229,10 @@ else {
 }
 
 # 11. Engine tests, when the file exists (written separately; absent means SKIP, not PASS)
-$engineTest = Join-Path $repo 'tools\test-engine.ps1'
+$engineTest = Join-Path $repo 'tools/test-engine.ps1'
 if (-not (Test-Path -LiteralPath $engineTest -PathType Leaf)) { Write-Check 'SKIP' 'Engine tests (tools/test-engine.ps1)' @('tools/test-engine.ps1 does not exist yet') }
 else {
-  $engOut = (& powershell -NoProfile -File $engineTest 2>&1 | Out-String)
+  $engOut = (& $PsExe -NoProfile -File $engineTest 2>&1 | Out-String)
   $engCode = $LASTEXITCODE
   if ($engCode -eq 0) { Write-Check 'PASS' 'Engine tests (tools/test-engine.ps1)' }
   else { Write-Check 'FAIL' 'Engine tests (tools/test-engine.ps1)' (@('exit code ' + $engCode) + @(($engOut -split "`r?`n") | Where-Object { $_ -match '\S' } | Select-Object -Last 15)) }

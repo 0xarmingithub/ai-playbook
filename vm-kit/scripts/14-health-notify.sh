@@ -1,10 +1,10 @@
 #!/bin/bash
 # STEP 14 - phone alerts for this VM (added 2026-10-29). Installs rc-health.sh and a 5-minute systemd timer.
-# Needs: the ntfy topic name (the same one the PC uses, so all machines land in one phone channel).
+# Needs: the ntfy topic name (pick a long random name; every machine you own can use the same one).
 # Usage on the VM:  bash 14-health-notify.sh <file-with-topic>      (first time; the file is read once and copied)
 #                   bash 14-health-notify.sh                        (re-run: refresh script and units, keep the topic)
 # The topic is stored at ~/.config/rc-health/ntfy-topic, mode 600. Never put it in this folder or any repo.
-# Run from the kit's linux/ folder copy (needs ../health/rc-health.sh and ../systemd/rc-health.*).
+# Run from the kit folder copy (needs ../health/rc-health.sh and ../systemd/rc-health.*).
 set -e
 HERE="$(cd "$(dirname "$0")/.." && pwd)"
 CONF="$HOME/.config/rc-health"
