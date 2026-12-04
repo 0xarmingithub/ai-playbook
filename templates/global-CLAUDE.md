@@ -37,9 +37,6 @@ procedures belong in skills that load only when needed.
 - Before you install a third-party skill, MCP server or plugin, read it, and scan one skill folder at a
   time with a static scanner. Treat the score as advice. See "Vetting before adoption" in the method
   repo's `docs/THIRD-PARTY.md`.
-- Offer a fresh session at a natural breakpoint (a phase done, a change shipped, an investigation
-  concluded), and when one request has passed about 40 tool calls or the conversation about 250
-  messages, since long threads loop and compact repeatedly. Offer it; never stop mid-task.
 - <<FILL: a rule that holds in every workspace, for example "confirm before anything outward-facing">>
 - <<FILL: another>>
 
