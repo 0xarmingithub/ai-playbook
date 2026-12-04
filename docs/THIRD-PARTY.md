@@ -107,6 +107,12 @@ Heavy runtime governance proxies are the wrong tool for a local setup: they inte
 and conflict with corporate proxies and local tooling. Revisit only if you ingest outside registries
 at scale.
 
+Examples that failed these checks (reviewed 2026-12): a skill pack whose setup is `curl | bash`,
+writes a section into the global rule file and can place live exchange orders and withdrawals (Minara skills, no
+LICENSE file despite an MIT badge); a linter shipped through a `curl | sh` installer (deslop-please); a research
+skill whose autoresearch mode keeps changing things until one fixed evaluator improves, which is selection bias
+(weaponized-curiosity).
+
 ## 6. Keeping your own list
 
 When you install or adapt something, add a row: name, source, licence as the source states it, and whether a copy sits
