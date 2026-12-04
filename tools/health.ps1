@@ -205,7 +205,7 @@ if (Test-Wanted 3) {
       '.githooks/pre-commit', '.github/workflows/health.yml',
       'shared/skills/end-of-session/SKILL.md', 'shared/skills/session-start/SKILL.md',
       'shared/skills/pre-close-verification/SKILL.md', 'shared/skills/branch-hygiene/SKILL.md',
-      'shared/skills/directional-prompting/SKILL.md', 'shared/skills/prod-deploy/SKILL.md')
+      'shared/skills/directional-prompting/SKILL.md', 'shared/skills/transcript-memory-wiki/SKILL.md', 'shared/skills/prod-deploy/SKILL.md')
     $missing = @($required | Where-Object { -not (Test-Path -LiteralPath (Get-RepoPath $_) -PathType Leaf) })
     Write-Check ($(if ($missing.Count) { 'FAIL' } else { 'PASS' })) ('Required files present ({0})' -f $required.Count) ($missing | ForEach-Object { 'missing: ' + $_ })
   }
