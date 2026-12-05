@@ -24,6 +24,7 @@ $ErrorActionPreference = 'Continue'
 
 $Utf8NoBom  = New-Object Text.UTF8Encoding($false)
 $HostExe    = (Get-Process -Id $PID).Path
+$Sep        = [IO.Path]::DirectorySeparatorChar
 $Top        = Join-Path ([IO.Path]::GetTempPath()) ('playbook-engine-test-' + [guid]::NewGuid().ToString('N'))
 $script:Pass = 0
 $script:Fail = 0
@@ -294,6 +295,87 @@ try {
   Check 'restore: redacted and json-keys entries with a missing live file read live-deleted' (((Get-Word $sb 'c9d') -eq 'live-deleted') -and ((Get-Word $sb 'c9e') -eq 'live-deleted')) ((Get-Word $sb 'c9d') + ' / ' + (Get-Word $sb 'c9e'))
   [void](Invoke-Engine $sb @('install'))
   Check 'restore: redacted and json-keys entries are never restored' ((-not (Test-Path -LiteralPath (Get-LiveFile $sb 'r.txt'))) -and (-not (Test-Path -LiteralPath (Get-LiveFile $sb 'x.json'))))
+
+  # 10. capture and install exit 1 when a conflict, an unreadable file or a scan-blocked file was left undone.
+  $tokenText = 'token ghp_' + ('Q' * 36)
+  $sb = New-Synced 'e1' 'base' $EngineText
+  Set-Text (Get-LiveFile $sb 'f.txt') 'live-side'
+  Set-Text (Get-RepoFile $sb 'e1' 'f.txt') 'repo-side'
+  $r = Invoke-Engine $sb @('capture')
+  Check 'exit code: capture over a CONFLICT exits 1 and reports it' (($r.Code -eq 1) -and ($r.Out -match '1 conflict')) ('exit ' + $r.Code)
+  $r = Invoke-Engine $sb @('install')
+  Check 'exit code: install over a CONFLICT exits 1 and reports it' (($r.Code -eq 1) -and ($r.Out -match '1 conflict')) ('exit ' + $r.Code)
+  $r = Invoke-Engine $sb @('capture', '-DryRun')
+  Check 'exit code: capture -DryRun predicts the real exit code (1 on a CONFLICT)' ($r.Code -eq 1) ('exit ' + $r.Code)
+  $r = Invoke-Engine $sb @('capture', '-Force')
+  Check 'exit code: capture -Force resolves the CONFLICT and exits 0' (($r.Code -eq 0) -and ((Get-Text (Get-RepoFile $sb 'e1' 'f.txt')) -eq 'live-side')) ('exit ' + $r.Code)
+  $r = Invoke-Engine $sb @('capture')
+  Check 'exit code: nothing left to do exits 0' ($r.Code -eq 0) ('exit ' + $r.Code)
+
+  $sb = New-Sandbox @((New-Entry 'e2' 'd' $null)) $EngineText
+  Set-Text (Get-LiveFile $sb 'd/ok.txt') 'fine'
+  Set-Text (Get-LiveFile $sb 'd/bad.txt') $tokenText
+  $r = Invoke-Engine $sb @('capture')
+  Check 'exit code: a scan-BLOCKED file makes capture exit 1' (($r.Code -eq 1) -and ($r.Out -match 'BLOCKED\s+e2\|d/bad\.txt') -and ($r.Out -match '1 blocked by scan')) ('exit ' + $r.Code)
+  Check 'exit code: the clean file next to it was still captured, the blocked one was not' (((Get-Text (Get-RepoFile $sb 'e2' 'd/ok.txt')) -eq 'fine') -and (-not (Test-Path -LiteralPath (Get-RepoFile $sb 'e2' 'd/bad.txt'))))
+  Set-Text (Get-LiveFile $sb 'd/bad.txt') 'now clean'
+  $r = Invoke-Engine $sb @('capture')
+  Check 'exit code: once the blocked file is clean, capture exits 0' ($r.Code -eq 0) ('exit ' + $r.Code)
+
+  if ($Sep -eq '\') {
+    $sb = New-Synced 'e3' 'v1' $EngineText
+    Set-Text (Get-LiveFile $sb 'f.txt') 'v2-live'
+    $lock = [IO.File]::Open((Get-LiveFile $sb 'f.txt'), [IO.FileMode]::Open, [IO.FileAccess]::Read, [IO.FileShare]::None)
+    try { $r = Invoke-Engine $sb @('capture') } finally { $lock.Dispose() }
+    Check 'exit code: an UNREADABLE file makes capture exit 1' (($r.Code -eq 1) -and ($r.Out -match 'UNREADABLE') -and ($r.Out -match '1 unreadable')) ('exit ' + $r.Code)
+    $r = Invoke-Engine $sb @('capture')
+    Check 'exit code: once the lock is gone, capture exits 0 and moves the file' (($r.Code -eq 0) -and ((Get-Text (Get-RepoFile $sb 'e3' 'f.txt')) -eq 'v2-live')) ('exit ' + $r.Code)
+  }
+  else { Write-Host 'NOTE  exit code: the UNREADABLE case needs an exclusive file lock and runs on Windows only' }
+
+  # 10c. A caller that runs the engine in-process (the daily memory backup does) must still see the summary line, get the
+  # exit code in $LASTEXITCODE, and carry on without an exception under $ErrorActionPreference = 'Stop'.
+  $sb = New-Synced 'e5' 'base' $EngineText
+  Set-Text (Get-LiveFile $sb 'f.txt') 'live-side'
+  Set-Text (Get-RepoFile $sb 'e5' 'f.txt') 'repo-side'
+  $callerLines = @(
+    "`$ErrorActionPreference = 'Stop'",
+    ("`$cap = & '{0}' capture -Scope e5 6>&1 | ForEach-Object {{ `"`$_`" }}" -f $sb.Engine),
+    '$code = $LASTEXITCODE',
+    "`$summary = (`$cap | Where-Object { `$_ -like 'capture:*' } | Select-Object -Last 1)",
+    "Write-Output ('SUMMARY=' + `$summary)",
+    "Write-Output ('CODE=' + `$code)",
+    "Write-Output 'CARRIED-ON'"
+  )
+  Set-Text (Join-Path $sb.Dir 'caller.ps1') ($callerLines -join "`n")
+  $old = $env:USERPROFILE
+  $env:USERPROFILE = $sb.Home
+  try { $callerOut = (& $HostExe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $sb.Dir 'caller.ps1') 2>&1 | Out-String) } finally { $env:USERPROFILE = $old }
+  Check 'in-process caller: the capture summary line is still captured' ($callerOut -match 'SUMMARY=capture: 0 moved, 0 blocked by scan, 1 conflict') $callerOut.Trim()
+  Check 'in-process caller: the exit code arrives in LASTEXITCODE (1 on a CONFLICT)' ($callerOut -match 'CODE=1') $callerOut.Trim()
+  Check 'in-process caller: no exception, the caller carries on' ($callerOut -match 'CARRIED-ON') $callerOut.Trim()
+
+  # 10m. Mutation: make capture and install always return 0. The conflict assertion must go red.
+  $exitLine = 'return $(if ($conf + $blocked + $unread -gt 0) { 1 } else { 0 })'
+  $mutated = $EngineText.Replace($exitLine, 'return 0')
+  Check 'mutation: the exit-code line was found and replaced in the engine copy' ($mutated -ne $EngineText) 'exit-code line not found'
+  if ($mutated -ne $EngineText) {
+    $sb = New-Synced 'e4' 'base' $mutated
+    Set-Text (Get-LiveFile $sb 'f.txt') 'live-side'
+    Set-Text (Get-RepoFile $sb 'e4' 'f.txt') 'repo-side'
+    $r = Invoke-Engine $sb @('capture')
+    Check 'mutation: with the exit code removed the exits-1-on-CONFLICT assertion goes red (exit 0)' ($r.Code -eq 0) ('exit ' + $r.Code + ', so the assertion cannot catch a lost exit code')
+  }
+
+  # 11. Global exclude: tool caches never travel, whatever the manifest says.
+  $sb = New-Sandbox @((New-Entry 'x1' 'd' $null)) $EngineText
+  Set-Text (Get-LiveFile $sb 'd/keep.txt') 'keep'
+  Set-Text (Get-LiveFile $sb 'd/.pytest_cache/v/cache/lastfailed') '{}'
+  Set-Text (Get-LiveFile $sb 'd/__pycache__/m.txt') 'cache'
+  $r = Invoke-Engine $sb @('capture')
+  Check 'global exclude: a normal file is captured' ((Get-Text (Get-RepoFile $sb 'x1' 'd/keep.txt')) -eq 'keep') ($r.Out.Trim())
+  Check 'global exclude: .pytest_cache is never captured' (-not (Test-Path -LiteralPath (Get-RepoFile $sb 'x1' 'd/.pytest_cache'))) ($r.Out.Trim())
+  Check 'global exclude: __pycache__ is never captured (control for the exclude list)' (-not (Test-Path -LiteralPath (Get-RepoFile $sb 'x1' 'd/__pycache__'))) ($r.Out.Trim())
 }
 finally {
   Remove-Item -LiteralPath $Top -Recurse -Force -ErrorAction SilentlyContinue

@@ -5,13 +5,15 @@
 
 .DESCRIPTION
   Commands: status | capture | install | baseline | scan | inventory   (default: status)
-  Switches: -Scope <name,...>  -Force  -DryRun  -All  -Strict
+  Switches: -Scope <name,...>  -Force  -DryRun  -All  -Strict  -Staged
     status     list every file that is not in-sync. Exit code 0, unless -Strict is given: then exit code 1 unless
                every entry is in-sync (live-only, ROOT-MISSING, UNREADABLE and the rest all count as not in-sync).
     capture    copy live-only / live-ahead files into the repo (scanned first).
     install    copy repo-only / repo-ahead files onto the live path. A file that was synced once and is now absent
                live (live-deleted) is restored from the repo too. Redacted, json-keys and captureOnly entries are
                never installed.
+               capture and install exit 1 when any CONFLICT, UNREADABLE or scan-BLOCKED entry was left undone
+               (also with -DryRun, which predicts the real run), else 0, so `capture; git commit` can be guarded.
     baseline   needs -Scope. For plain file entries whose live and repo copies both exist and intentionally differ
                (for example a Linux variant), record BOTH current hashes as the reviewed state and copy nothing.
                The entry then reads in-sync while neither side moves, and CONFLICT again once either side changes.
@@ -30,7 +32,9 @@
   `baseline`, an object {"live": hash, "repo": hash}. Old files with one hash per entry load unchanged.
   Only paths named in tools/manifest.json are touched. `scan` blocks secrets AND sensitive identifiers
   (IP addresses, emails, Azure subscription and tenant ids). It runs before every capture and as the git pre-commit
-  hook. Approve a reviewed false positive by adding `<repo path>|<pattern>` to tools/scan-allow.txt.
+  hook. Approve a reviewed false positive by adding `<repo path>|<pattern>|<reason>` to tools/scan-allow.txt (the
+  reason is optional). `scan` reads the working tree; `scan -Staged` reads the staged content instead and is what the
+  pre-commit hook runs.
   Entries of type json-keys (the global settings.json) copy only the named top-level keys, capture-only.
   A folder entry may carry "include": ["*/memory/*"] to keep only files whose path below the folder matches one of
   the patterns (checked before the size limit). An entry with "captureOnly": true is never installed and is left
@@ -46,6 +50,7 @@
   .\tools\playbook.ps1 baseline -Scope myapp -DryRun
   .\tools\playbook.ps1 status -Strict
   .\tools\playbook.ps1 scan
+  .\tools\playbook.ps1 scan -Staged
 #>
 [CmdletBinding()]
 param(
@@ -54,7 +59,8 @@ param(
   [switch]$Force,
   [switch]$DryRun,
   [switch]$All,
-  [switch]$Strict
+  [switch]$Strict,
+  [switch]$Staged
 )
 $ErrorActionPreference = 'Stop'
 $RepoRoot  = Split-Path -Parent $PSScriptRoot
@@ -78,7 +84,7 @@ function Expand-RootPath([string]$v) {
 $script:SkippedBig = New-Object System.Collections.ArrayList
 
 # Never synced, whatever the manifest says. Matched against every path segment.
-$GlobalExclude = @('__pycache__', '*.pyc', 'desktop.ini', 'Thumbs.db', '*.bak', '*.bak-*', '*.log', '*.tmp', '~$*',
+$GlobalExclude = @('__pycache__', '.pytest_cache', '*.pyc', 'desktop.ini', 'Thumbs.db', '*.bak', '*.bak-*', '*.log', '*.tmp', '~$*',
   '*.zip', '*.tgz', '*.gz', '*.tar', '*.7z', '.two_challenge_state', '.plain_language_state', 'settings.local.json',
   'settings.local.json.*', '.env', '.env.*', '*.pem', '*.key', '*.ppk', '.credentials.json', 'scheduled_tasks.lock',
   '.git', 'node_modules')
@@ -95,8 +101,9 @@ $Patterns = [ordered]@{
   'jwt'                = '\beyJ[A-Za-z0-9_\-]{10,}\.eyJ[A-Za-z0-9_\-]{10,}\.'
   'bearer-token'       = '(?i)\bBearer\s+(?!\$\{|<)[A-Za-z0-9%_\-\.=~+/]{20,}'
   'azure-storage'      = 'AccountKey=[A-Za-z0-9+/=]{20,}'
+  'sas-signature'      = '[?&]sig=[A-Za-z0-9%]{20,}'
   'secret-assign'      = '(?i)\b(password|passwd|pwd|secret|api[_-]?key|access[_-]?key|auth[_-]?token|client[_-]?secret)\b["'']?\s*[:=]\s*["'']?[A-Za-z0-9/+_\-\.=]{16,}'
-  'ip-address'         = '(?<![\d.])(?!127\.|10\.|192\.168\.|172\.(?:1[6-9]|2\d|3[01])\.|100\.(?:6[4-9]|[7-9]\d|1[01]\d|12[0-7])\.|0\.0\.0\.0|255\.|169\.254\.|192\.0\.2\.|198\.51\.100\.|203\.0\.113\.|168\.63\.129\.16(?![\d.]))(?:(?:25[0-5]|2[0-4]\d|1?\d?\d)\.){3}(?:25[0-5]|2[0-4]\d|1?\d?\d)(?!\d|\.\d)'
+  'ip-address'         = '(?<![\d.])(?!127\.|10\.|192\.168\.|172\.(?:1[6-9]|2\d|3[01])\.|100\.(?:6[4-9]|[7-9]\d|1[01]\d|12[0-7])\.|0\.|22[4-9]\.|23\d\.|255\.|169\.254\.|192\.0\.2\.|198\.51\.100\.|203\.0\.113\.|168\.63\.129\.16(?![\d.]))(?:(?:25[0-5]|2[0-4]\d|1?\d?\d)\.){3}(?:25[0-5]|2[0-4]\d|1?\d?\d)(?!\d|\.\d)'
   'email-address'      = '\b(?!noreply@anthropic\.com\b|git@github\.com\b)[A-Za-z0-9._%+\-]+@(?!example\.(com|org)\b)[A-Za-z0-9\-]+(\.[A-Za-z0-9\-]+)*\.[A-Za-z]{2,}\b'
   'azure-subscription' = '/subscriptions/[0-9a-fA-F]{8}-'
   'azure-tenant'       = '(?i)(tenant|subscription)[^\r\n]{0,40}\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b'
@@ -309,20 +316,26 @@ function Test-TextFile([string]$p) {
   } catch { return $false }
 }
 
+# One entry per line: <repo path>|<pattern name>, optionally followed by |<reason>. The reason is free text and may itself
+# contain '|'. Only the first two fields form the key, so a line without a reason stays valid.
 function Read-Allow {
   $a = @{}
   if (Test-Path -LiteralPath $AllowPath) {
-    Get-Content -LiteralPath $AllowPath -Encoding UTF8 | ForEach-Object { $t = $_.Trim(); if ($t -and -not $t.StartsWith('#')) { $a[$t] = $true } }
+    Get-Content -LiteralPath $AllowPath -Encoding UTF8 | ForEach-Object {
+      $t = $_.Trim()
+      if (-not $t -or $t.StartsWith('#')) { return }
+      $f = $t.Split([char[]]'|', 3)
+      if ($f.Count -ge 2) { $a[($f[0].Trim() + '|' + $f[1].Trim())] = $true } else { $a[$t] = $true }
+    }
   }
   return $a
 }
 
-# Hits for one file as "label:line:pattern". The label is the repo-relative path, so allow entries match the repo.
-function Find-Hits([string]$path, [string]$label, $allow) {
+# Hits for a sequence of lines as "label:line:pattern". The label is the repo-relative path, so allow entries match the repo.
+function Get-LineHits($lines, [string]$label, $allow) {
   $hits = @()
-  if (-not (Test-TextFile $path)) { return $hits }
   $n = 0
-  foreach ($line in [IO.File]::ReadLines($path)) {
+  foreach ($line in $lines) {
     $n++
     foreach ($name in $Patterns.Keys) {
       # A four-part version number such as 1.2.3.4 looks like a public IP. Skip the IP rule on lines that name a version.
@@ -333,6 +346,62 @@ function Find-Hits([string]$path, [string]$label, $allow) {
     }
   }
   return $hits
+}
+
+function Find-Hits([string]$path, [string]$label, $allow) {
+  if (-not (Test-TextFile $path)) { return @() }
+  return @(Get-LineHits ([IO.File]::ReadLines($path)) $label $allow)
+}
+
+# Runs git in the repo and returns the exit code and the raw stdout bytes (paths and blobs are not text).
+function Get-GitBytes([string[]]$GitArgs) {
+  $psi = New-Object Diagnostics.ProcessStartInfo
+  $psi.FileName = 'git'
+  $quoted = @(@('-C', $RepoRoot) + $GitArgs | ForEach-Object { '"' + ([string]$_ -replace '"', '\"') + '"' })
+  $psi.Arguments = $quoted -join ' '
+  $psi.UseShellExecute = $false
+  $psi.RedirectStandardOutput = $true
+  $psi.RedirectStandardError = $true
+  $psi.CreateNoWindow = $true
+  $p = [Diagnostics.Process]::Start($psi)
+  $errTask = $p.StandardError.ReadToEndAsync()
+  $ms = New-Object IO.MemoryStream
+  $p.StandardOutput.BaseStream.CopyTo($ms)
+  $p.WaitForExit()
+  [void]$errTask.Result
+  return @{ Code = $p.ExitCode; Bytes = $ms.ToArray() }
+}
+
+# Scans what is staged (the index), not the working tree, so a value staged with `git add -p` and then edited out of
+# the file is still seen, and an unstaged edit cannot block or hide a commit. Returns the exit code.
+function Invoke-StagedScan {
+  $allow = Read-Allow
+  $list = Get-GitBytes @('diff', '--cached', '--name-only', '--diff-filter=ACMR', '--ignore-submodules=all', '-z')
+  if ($list.Code -ne 0) { Write-Host 'SCAN FAILED: git could not list the staged files, so nothing was checked.' -ForegroundColor Red; return 1 }
+  $names = @($Utf8NoBom.GetString($list.Bytes).Split([char]0) | Where-Object { $_ })
+  $root = $RepoRoot.TrimEnd('\', '/') + $Sep
+  $skip = @($PSCommandPath, $AllowPath) | ForEach-Object { $_.Substring($root.Length).Replace('\', '/') }
+  $all = @(); $unread = @(); $checked = 0
+  foreach ($rel in $names) {
+    if ($skip -contains $rel -or (Split-Path $rel -Leaf) -eq '.playbook-state.json') { continue }
+    $blob = Get-GitBytes @('show', (':' + $rel))
+    if ($blob.Code -ne 0) { $unread += $rel; continue }
+    $checked++
+    $n = [Math]::Min(4096, $blob.Bytes.Length)
+    if ([Array]::IndexOf($blob.Bytes, [byte]0, 0, $n) -ge 0) { continue }
+    $all += Get-LineHits ($Utf8NoBom.GetString($blob.Bytes) -split '\r?\n') $rel $allow
+  }
+  if ($unread.Count) {
+    Write-Host ('SCAN FAILED: could not read the staged content of {0} file(s); a file that cannot be read is not clean.' -f $unread.Count) -ForegroundColor Red
+    $unread | ForEach-Object { Write-Host "  $_" }
+  }
+  if ($all.Count) {
+    Write-Host "SCAN FAILED: $($all.Count) hit(s) in staged content. Values are not printed. Fix the file and stage it again, or add 'repo path|pattern|reason' to tools/scan-allow.txt after reviewing it." -ForegroundColor Red
+    $all | ForEach-Object { Write-Host "  $_" }
+  }
+  if ($all.Count -or $unread.Count) { return 1 }
+  Write-Host ('Scan: clean ({0} staged file(s) checked).' -f $checked) -ForegroundColor Green
+  return 0
 }
 
 function Invoke-Scan {
@@ -352,7 +421,7 @@ function Invoke-Scan {
     $all += Find-Hits $f $label $allow
   }
   if ($all.Count) {
-    Write-Host "SCAN FAILED: $($all.Count) hit(s). Values are not printed. Fix the file, or add 'repo path|pattern' to tools/scan-allow.txt after reviewing it." -ForegroundColor Red
+    Write-Host "SCAN FAILED: $($all.Count) hit(s). Values are not printed. Fix the file, or add 'repo path|pattern|reason' to tools/scan-allow.txt after reviewing it." -ForegroundColor Red
     $all | ForEach-Object { Write-Host "  $_" }
     return 1
   }
@@ -418,6 +487,8 @@ function Invoke-Move([string]$direction) {
   if ($script:SkippedBig.Count) { Write-Host ("Skipped {0} file(s) over {1} bytes: {2}" -f $script:SkippedBig.Count, $MaxBytes, (($script:SkippedBig | Select-Object -First 3) -join ', ')) }
   if ($direction -eq 'install' -and $moved -gt 0 -and -not $DryRun) { Write-Host "Overwritten live files were backed up under $backupRoot" }
   if ($direction -eq 'capture' -and $moved -gt 0 -and -not $DryRun) { Write-Host 'Next: review `git status` in the repo, then commit. Push only when you mean to.' }
+  # A script that runs capture and then commits must stop when something was left undone.
+  return $(if ($conf + $blocked + $unread -gt 0) { 1 } else { 0 })
 }
 
 # Records both current hashes of each plain file entry whose live and repo copies differ on purpose. Copies nothing.
@@ -595,7 +666,7 @@ function Invoke-Inventory {
 
 switch ($Command) {
   'inventory' { Invoke-Inventory }
-  'scan' { exit (Invoke-Scan) }
+  'scan' { if ($Staged) { exit (Invoke-StagedScan) } else { exit (Invoke-Scan) } }
   'status' {
     $plan = Get-Plan
     $quiet = @('in-sync')
@@ -613,7 +684,7 @@ switch ($Command) {
       if ($bad.Count) { Write-Host ("Strict: {0} entry/entries not in-sync." -f $bad.Count) -ForegroundColor Red; exit 1 }
     }
   }
-  'capture' { Invoke-Move 'capture' }
-  'install' { Invoke-Move 'install' }
+  'capture' { $rc = @(Invoke-Move 'capture'); exit [int]$rc[-1] }
+  'install' { $rc = @(Invoke-Move 'install'); exit [int]$rc[-1] }
   'baseline' { exit (Invoke-Baseline) }
 }

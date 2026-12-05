@@ -1,0 +1,56 @@
+name: health
+
+# Runs the repository's own checks on Linux and Windows with PowerShell 7, and proves the health check can go red.
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  health:
+    name: health (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      # Pinned to the commit of release v7.0.1 (checked with the GitHub API); move it by looking up the new tag's commit.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+
+      - name: Health check
+        run: ./tools/health.ps1
+
+      - name: Health check test (plants defects, expects each to be caught)
+        run: ./tools/test-health.ps1
+
+      - name: Engine test
+        run: ./tools/test-engine.ps1
+
+      - name: Scan test
+        run: ./tools/test-scan.ps1
+
+      # Control: a green run above proves nothing unless the check can also fail. Plant a file with a non-ASCII byte
+      # and require health.ps1 to exit non-zero and to name that file.
+      - name: Control - health must fail on a planted bad file
+        run: |
+          $bad = Join-Path 'docs' 'zz-ci-control.md'
+          [IO.File]::WriteAllText($bad, ('caf' + [char]0xE9 + "`n"), (New-Object Text.UTF8Encoding($false)))
+          try {
+            $out = (& pwsh -NoProfile -File ./tools/health.ps1 -Only 2 2>&1 | Out-String)
+            $code = $LASTEXITCODE
+          }
+          finally { Remove-Item -LiteralPath $bad -Force }
+          Write-Host $out
+          if ($code -eq 0) { throw 'control failed: health.ps1 exited 0 with a non-ASCII file planted' }
+          if ($out -notmatch 'non-ASCII: docs/zz-ci-control\.md') { throw 'control failed: health.ps1 did not name the planted file' }
+          Write-Host 'control ok: health.ps1 failed on the planted file and named it'

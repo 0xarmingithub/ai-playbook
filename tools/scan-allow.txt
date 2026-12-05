@@ -1,3 +1,6 @@
 # Reviewed false positives for tools/playbook.ps1 scan.
-# One per line: <repo-relative path>|<pattern name>. Add a comment saying who reviewed it and why.
+# One per line: <repo-relative path>|<pattern name>|<reason>
+# The reason is optional free text (it may contain '|'): say who reviewed it and why. A line without a reason,
+# <repo-relative path>|<pattern name>, stays valid. Spaces around the fields are ignored. A comment line starts with #.
+# An entry covers exactly one pattern in one file; it never covers another file or another pattern.
 # Never add an entry for another person's or organisation's data without asking its owner.

@@ -4,33 +4,63 @@
 
 .DESCRIPTION
   Run after every change to this repository. Each check either passes, fails, or reports SKIP
-  when it cannot run here. SKIP is never counted as a pass. Windows PowerShell 5.1 safe, and it
-  never needs a path outside this repository, so it passes on a fresh clone.
+  when it cannot run here. SKIP is never counted as a pass. Runs under Windows PowerShell 5.1 and
+  PowerShell 7 (Windows or Linux), and never needs a path outside the repository it checks, so it
+  passes on a fresh clone.
 
   Checks:
     1. Every JSON file under tools/ and templates/ parses (an invalid escape here once broke status).
-    2. Every tracked file is ASCII-only and has no byte order mark.
+    2. Every file git tracks or would add (untracked and not ignored) is ASCII-only with no byte order mark.
     3. The required documents and tools are present.
     4. Machine-local files are git-ignored and not tracked.
     5. The sensitive-data scan is clean on this repository.
     6. The mutation test of the scan passes (tools/test-scan.ps1).
     7. Every folder under shared/skills has a SKILL.md with a matching name and a description.
-    8. README.md mentions every skill folder and every file under templates/ and docs/.
-    9. Counts stated in README.md ("N shared skills", "N skills", "N templates") match the disk.
+    8. README.md names every skill folder, every file under templates/, docs/ and examples/, every tools/*.ps1,
+       every file under .githooks/ and every top-level folder. A name counts only inside backticks or a link target.
+    9. Counts stated in README.md ("N shared skills", "N skills", "N templates") match the disk. A README that
+       states no such count FAILS: rewording it must not switch the check off.
    10. tools/check-templates.ps1 works: it finds markers in templates/ and none in a clean file.
    11. tools/test-engine.ps1, when present, exits 0.
+   12. No documentation file holds a real Windows user-profile path (drive, Users, a name). A placeholder such as
+       <name>, %USERPROFILE% or $env:USERPROFILE is fine.
+
+.PARAMETER Root
+  Check another repository instead of the one this script lives in. Checks 1, 2, 4, 5 and 7 apply to any repository
+  (5 needs the root's own tools/playbook.ps1). Checks 3, 6, 8, 9, 10, 11 and 12 describe the public repository layout
+  and run only when the root has tools/health.ps1; otherwise they report SKIP.
+
+.PARAMETER Only
+  Comma-separated check numbers to run, for example "2,5". The test of this script uses it to run one check at a time.
+  The default is every check.
+
+.EXAMPLE
+  powershell -NoProfile -File tools\health.ps1
+  pwsh -NoProfile -File tools/health.ps1 -Root /path/to/another/clone
 #>
 [CmdletBinding()]
-param()
+param(
+  [string]$Root,
+  [string]$Only
+)
 
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 
 $PsExe = (Get-Process -Id $PID).Path   # the PowerShell that runs this file (Windows PowerShell or pwsh)
-$repo = Split-Path -Parent $PSScriptRoot
+if ($Root) {
+  if (-not (Test-Path -LiteralPath $Root -PathType Container)) { Write-Host ('Root not found: {0}' -f $Root); exit 2 }
+  $repo = (Resolve-Path -LiteralPath $Root).ProviderPath.TrimEnd([char[]]'\/')
+}
+else { $repo = Split-Path -Parent $PSScriptRoot }
+$Sep = [IO.Path]::DirectorySeparatorChar
+$utf8 = New-Object Text.UTF8Encoding($false)
+$onlySet = @($Only -split '[\s,]+' | Where-Object { $_ } | ForEach-Object { [int]$_ })
 $script:Failed = 0
 $script:Passed = 0
 $script:Skipped = 0
+
+function Test-Wanted([int]$n) { return (($onlySet.Count -eq 0) -or ($onlySet -contains $n)) }
 
 function Write-Check {
   param([string]$State, [string]$Name, [string[]]$Detail = @())
@@ -40,84 +70,125 @@ function Write-Check {
   switch ($State) { 'PASS' { $script:Passed++ } 'FAIL' { $script:Failed++ } default { $script:Skipped++ } }
 }
 
-function Get-Tracked {
-  # Returns the tracked file list, or $null when git cannot list it.
+# A repository-relative path written with forward slashes, as a path for this OS.
+function Get-RepoPath([string]$rel) { return (Join-Path $repo ($rel.Replace('/', $Sep))) }
+
+function Read-Utf8([string]$path) { return [IO.File]::ReadAllText($path, $utf8) }
+
+function Get-GitList([string[]]$GitArgs) {
+  # Returns the file list git prints for these arguments, or $null when git cannot list it.
   try {
-    $listed = & git -C $repo ls-files 2>$null
+    $listed = & git -C $repo @GitArgs 2>$null
     if ($LASTEXITCODE -eq 0 -and $listed) { return @($listed) }
   } catch { }
   return $null
 }
 
-# 1. JSON parses
-$jsonFiles = @(Get-ChildItem -LiteralPath (Join-Path $repo 'tools'), (Join-Path $repo 'templates') -Filter *.json -File -Recurse)
-$badJson = @()
-foreach ($f in $jsonFiles) {
-  try { [void]([IO.File]::ReadAllText($f.FullName, (New-Object Text.UTF8Encoding($false))) | ConvertFrom-Json) }
-  catch { $badJson += ('{0}: {1}' -f $f.FullName.Substring($repo.Length + 1), $_.Exception.Message.Split("`n")[0]) }
-}
-if ($jsonFiles.Count -eq 0) { Write-Check 'SKIP' 'JSON parses' @('no JSON files found under tools/ or templates/') }
-else { Write-Check ($(if ($badJson.Count) { 'FAIL' } else { 'PASS' })) ('JSON parses ({0} files)' -f $jsonFiles.Count) $badJson }
+$tracked = Get-GitList @('ls-files')
+# Tracked files plus untracked files that are not ignored: what the next `git add` would take.
+$candidates = Get-GitList @('ls-files', '--cached', '--others', '--exclude-standard')
+if ($null -ne $candidates) { $candidates = @($candidates | Sort-Object -Unique) }
 
-# 2. ASCII only, no BOM, for tracked files
-$tracked = Get-Tracked
-if ($null -eq $tracked) { Write-Check 'SKIP' 'Tracked files are ASCII only with no BOM' @('git cannot list tracked files here') }
-else {
-  $nonAscii = @(); $boms = @()
-  foreach ($rel in $tracked) {
-    $path = Join-Path $repo ($rel.Replace('/', '\'))
-    if (-not (Test-Path -LiteralPath $path -PathType Leaf)) { continue }
-    $bytes = [IO.File]::ReadAllBytes($path)
-    if ($bytes.Length -ge 3 -and $bytes[0] -eq 0xEF -and $bytes[1] -eq 0xBB -and $bytes[2] -eq 0xBF) { $boms += $rel }
-    $n = 0
-    foreach ($b in $bytes) { if ($b -gt 0x7F) { $n++ } }
-    if ($n -gt 0) { $nonAscii += ('{0} ({1} non-ASCII bytes)' -f $rel, $n) }
+# The layout checks (3, 6, 8, 9, 10, 11, 12) describe the public repository; another root runs them only when it has the same tooling.
+$publicLayout = Test-Path -LiteralPath (Get-RepoPath 'tools/health.ps1') -PathType Leaf
+$layoutSkip = @('this root has no tools/health.ps1, so it does not have the public repository layout this check describes')
+
+# 1. JSON parses
+if (Test-Wanted 1) {
+  $jsonDirs = @('tools', 'templates' | ForEach-Object { Get-RepoPath $_ } | Where-Object { Test-Path -LiteralPath $_ -PathType Container })
+  $jsonFiles = @()
+  if ($jsonDirs.Count) { $jsonFiles = @(Get-ChildItem -LiteralPath $jsonDirs -Filter *.json -File -Recurse) }
+  $badJson = @()
+  foreach ($f in $jsonFiles) {
+    try { [void](Read-Utf8 $f.FullName | ConvertFrom-Json) }
+    catch { $badJson += ('{0}: {1}' -f $f.FullName.Substring($repo.Length + 1).Replace('\', '/'), $_.Exception.Message.Split("`n")[0]) }
   }
-  $detail = @($nonAscii | ForEach-Object { 'non-ASCII: ' + $_ }) + @($boms | ForEach-Object { 'BOM: ' + $_ })
-  Write-Check ($(if ($detail.Count) { 'FAIL' } else { 'PASS' })) ('Tracked files are ASCII only with no BOM ({0} files)' -f $tracked.Count) $detail
+  if ($jsonFiles.Count -eq 0) { Write-Check 'SKIP' 'JSON parses' @('no JSON files found under tools/ or templates/') }
+  else { Write-Check ($(if ($badJson.Count) { 'FAIL' } else { 'PASS' })) ('JSON parses ({0} files)' -f $jsonFiles.Count) $badJson }
+}
+
+# 2. ASCII only, no BOM, for tracked and not-yet-tracked files
+if (Test-Wanted 2) {
+  if ($null -eq $candidates) { Write-Check 'SKIP' 'Files are ASCII only with no BOM' @('git cannot list the files here') }
+  else {
+    $nonAscii = @(); $boms = @()
+    foreach ($rel in $candidates) {
+      $path = Get-RepoPath $rel
+      if (-not (Test-Path -LiteralPath $path -PathType Leaf)) { continue }
+      $bytes = [IO.File]::ReadAllBytes($path)
+      if ($bytes.Length -ge 3 -and $bytes[0] -eq 0xEF -and $bytes[1] -eq 0xBB -and $bytes[2] -eq 0xBF) { $boms += $rel }
+      $n = 0; $line = 1; $firstLine = 0
+      foreach ($b in $bytes) {
+        if ($b -gt 0x7F) { if ($n -eq 0) { $firstLine = $line }; $n++ }
+        elseif ($b -eq 0x0A) { $line++ }
+      }
+      if ($n -gt 0) { $nonAscii += ('{0} ({1} non-ASCII bytes, first on line {2})' -f $rel, $n, $firstLine) }
+    }
+    $detail = @($nonAscii | ForEach-Object { 'non-ASCII: ' + $_ }) + @($boms | ForEach-Object { 'BOM: ' + $_ })
+    Write-Check ($(if ($detail.Count) { 'FAIL' } else { 'PASS' })) ('Files are ASCII only with no BOM ({0} files)' -f $candidates.Count) $detail
+  }
 }
 
 # 3. Required documents and tools
-$required = @('README.md', 'LICENSE', 'docs/DESIGN.md', 'docs/SHARING.md', 'docs/THIRD-PARTY.md', 'docs/RESTORE.md',
-  'tools/playbook.ps1', 'tools/scan-allow.txt', 'tools/manifest.json', 'tools/test-scan.ps1', 'tools/health.ps1',
-  'templates/global-CLAUDE.md', 'templates/workspace-CLAUDE.md', 'templates/manifest.example.json',
-  'tools/check-templates.ps1', 'tools/test-health.ps1', 'tools/test-engine.ps1',
-  'docs/LOADING.md', 'docs/SKILLS.md', 'docs/MEMORY.md',
-  'templates/working-reference.md', 'templates/gotchas-template.md', 'examples/filled-global-CLAUDE.md',
-  'shared/skills/end-of-session/SKILL.md', 'shared/skills/session-start/SKILL.md',
-  'shared/skills/pre-close-verification/SKILL.md', 'shared/skills/branch-hygiene/SKILL.md',
-  'shared/skills/directional-prompting/SKILL.md', 'shared/skills/prod-deploy/SKILL.md')
-$missing = @($required | Where-Object { -not (Test-Path -LiteralPath (Join-Path $repo ($_.Replace('/', '\'))) -PathType Leaf) })
-Write-Check ($(if ($missing.Count) { 'FAIL' } else { 'PASS' })) ('Required files present ({0})' -f $required.Count) ($missing | ForEach-Object { 'missing: ' + $_ })
+if (Test-Wanted 3) {
+  if (-not $publicLayout) { Write-Check 'SKIP' 'Required files present' $layoutSkip }
+  else {
+    $required = @('README.md', 'LICENSE', 'docs/DESIGN.md', 'docs/SHARING.md', 'docs/THIRD-PARTY.md', 'docs/RESTORE.md',
+      'tools/playbook.ps1', 'tools/scan-allow.txt', 'tools/manifest.json', 'tools/test-scan.ps1', 'tools/health.ps1',
+      'templates/global-CLAUDE.md', 'templates/workspace-CLAUDE.md', 'templates/manifest.example.json',
+      'tools/check-templates.ps1', 'tools/test-health.ps1', 'tools/test-engine.ps1',
+      'docs/LOADING.md', 'docs/SKILLS.md', 'docs/MEMORY.md',
+      'templates/working-reference.md', 'templates/gotchas-template.md', 'examples/filled-global-CLAUDE.md',
+      '.githooks/pre-commit', '.github/workflows/health.yml',
+      'shared/skills/end-of-session/SKILL.md', 'shared/skills/session-start/SKILL.md',
+      'shared/skills/pre-close-verification/SKILL.md', 'shared/skills/branch-hygiene/SKILL.md',
+      'shared/skills/directional-prompting/SKILL.md', 'shared/skills/prod-deploy/SKILL.md')
+    $missing = @($required | Where-Object { -not (Test-Path -LiteralPath (Get-RepoPath $_) -PathType Leaf) })
+    Write-Check ($(if ($missing.Count) { 'FAIL' } else { 'PASS' })) ('Required files present ({0})' -f $required.Count) ($missing | ForEach-Object { 'missing: ' + $_ })
+  }
+}
 
 # 4. Machine-local files are ignored and not tracked
-if ($null -eq $tracked) { Write-Check 'SKIP' 'Machine-local files are ignored and not tracked' @('git cannot list tracked files here') }
-else {
-  $leaks = @($tracked | Where-Object { $_ -like 'tools/*.local.json' -or $_ -eq '.playbook-state.json' })
-  $unignored = @()
-  foreach ($probe in @('tools/redact.local.json', '.playbook-state.json')) {
-    & git -C $repo check-ignore -q -- $probe 2>$null
-    if ($LASTEXITCODE -ne 0) { $unignored += $probe }
+if (Test-Wanted 4) {
+  if ($null -eq $tracked) { Write-Check 'SKIP' 'Machine-local files are ignored and not tracked' @('git cannot list tracked files here') }
+  else {
+    $leaks = @($tracked | Where-Object { $_ -like 'tools/*.local.json' -or $_ -eq '.playbook-state.json' })
+    $unignored = @()
+    foreach ($probe in @('tools/redact.local.json', '.playbook-state.json')) {
+      & git -C $repo check-ignore -q -- $probe 2>$null
+      if ($LASTEXITCODE -ne 0) { $unignored += $probe }
+    }
+    $detail = @($leaks | ForEach-Object { 'tracked: ' + $_ }) + @($unignored | ForEach-Object { 'not git-ignored: ' + $_ })
+    Write-Check ($(if ($detail.Count) { 'FAIL' } else { 'PASS' })) 'Machine-local files are ignored and not tracked' $detail
   }
-  $detail = @($leaks | ForEach-Object { 'tracked: ' + $_ }) + @($unignored | ForEach-Object { 'not git-ignored: ' + $_ })
-  Write-Check ($(if ($detail.Count) { 'FAIL' } else { 'PASS' })) 'Machine-local files are ignored and not tracked' $detail
 }
 
 # 5. Sensitive-data scan on this repository
-$scanOut = (& $PsExe -NoProfile -File (Join-Path $repo 'tools/playbook.ps1') scan 2>&1 | Out-String)
-if ($scanOut -match 'Scan: clean') { Write-Check 'PASS' 'Sensitive-data scan is clean' }
-else { Write-Check 'FAIL' 'Sensitive-data scan is clean' @(($scanOut -split "`r?`n") | Where-Object { $_ -match '^\s+\S+:\d+:' }) }
+if (Test-Wanted 5) {
+  $engine = Get-RepoPath 'tools/playbook.ps1'
+  if (-not (Test-Path -LiteralPath $engine -PathType Leaf)) { Write-Check 'SKIP' 'Sensitive-data scan is clean' @('the root has no tools/playbook.ps1') }
+  else {
+    $scanOut = (& $PsExe -NoProfile -File $engine scan 2>&1 | Out-String)
+    if ($scanOut -match 'Scan: clean') { Write-Check 'PASS' 'Sensitive-data scan is clean' }
+    else { Write-Check 'FAIL' 'Sensitive-data scan is clean' @(($scanOut -split "`r?`n") | Where-Object { $_ -match '^\s+\S+:\d+:' }) }
+  }
+}
 
 # 6. Mutation test of the scan
-$mutOut = (& $PsExe -NoProfile -File (Join-Path $repo 'tools/test-scan.ps1') 2>&1 | Out-String)
-if ($LASTEXITCODE -eq 0 -and $mutOut -match 'PASS:') { Write-Check 'PASS' 'Scan mutation test (planted values)' }
-else { Write-Check 'FAIL' 'Scan mutation test (planted values)' @(($mutOut -split "`r?`n") | Where-Object { $_ -match '\S' }) }
+if (Test-Wanted 6) {
+  if (-not $publicLayout) { Write-Check 'SKIP' 'Scan mutation test (planted values)' $layoutSkip }
+  else {
+    $mutOut = (& $PsExe -NoProfile -File (Get-RepoPath 'tools/test-scan.ps1') 2>&1 | Out-String)
+    if ($LASTEXITCODE -eq 0 -and $mutOut -match 'PASS:') { Write-Check 'PASS' 'Scan mutation test (planted values)' }
+    else { Write-Check 'FAIL' 'Scan mutation test (planted values)' @(($mutOut -split "`r?`n") | Where-Object { $_ -match '\S' }) }
+  }
+}
 
 # 7. Every skill folder has a SKILL.md with a matching name and a description
 function Get-SkillFrontmatter {
   # Reads the YAML frontmatter of a SKILL.md. Returns Ok, Error, Name, Description.
   param([string]$File)
-  $text = [IO.File]::ReadAllText($File, (New-Object Text.UTF8Encoding($false))).TrimStart([char]0xFEFF)
+  $text = (Read-Utf8 $File).TrimStart([char]0xFEFF)
   $lines = $text -split "`r?`n"
   $r = @{ Ok = $false; Error = ''; Name = ''; Description = '' }
   if ($lines.Count -lt 2 -or $lines[0].TrimEnd() -ne '---') { $r.Error = 'no frontmatter (first line is not ---)'; return $r }
@@ -145,97 +216,165 @@ function Get-SkillFrontmatter {
   return $r
 }
 
-$skillsDir = Join-Path $repo 'shared/skills'
+$skillsDir = Get-RepoPath 'shared/skills'
 $skillFolders = @()
 if (Test-Path -LiteralPath $skillsDir -PathType Container) { $skillFolders = @(Get-ChildItem -LiteralPath $skillsDir -Directory) }
-if ($skillFolders.Count -eq 0) { Write-Check 'SKIP' 'Skill folders have a valid SKILL.md' @('no folders under shared/skills') }
-else {
-  $skillProblems = @()
-  foreach ($d in $skillFolders) {
-    $sf = Join-Path $d.FullName 'SKILL.md'
-    if (-not (Test-Path -LiteralPath $sf -PathType Leaf)) { $skillProblems += ('{0}: no SKILL.md' -f $d.Name); continue }
-    $fm = Get-SkillFrontmatter -File $sf
-    if (-not $fm.Ok) { $skillProblems += ('{0}: {1}' -f $d.Name, $fm.Error); continue }
-    if ($fm.Name -ne $d.Name) { $skillProblems += ("{0}: name '{1}' does not match the folder name" -f $d.Name, $fm.Name) }
-    if ([string]::IsNullOrWhiteSpace($fm.Description)) { $skillProblems += ('{0}: description is missing or empty' -f $d.Name) }
+
+if (Test-Wanted 7) {
+  if ($skillFolders.Count -eq 0) { Write-Check 'SKIP' 'Skill folders have a valid SKILL.md' @('no folders under shared/skills') }
+  else {
+    $skillProblems = @()
+    foreach ($d in $skillFolders) {
+      $sf = Join-Path $d.FullName 'SKILL.md'
+      if (-not (Test-Path -LiteralPath $sf -PathType Leaf)) { $skillProblems += ('{0}: no SKILL.md' -f $d.Name); continue }
+      $fm = Get-SkillFrontmatter -File $sf
+      if (-not $fm.Ok) { $skillProblems += ('{0}: {1}' -f $d.Name, $fm.Error); continue }
+      if ($fm.Name -ne $d.Name) { $skillProblems += ("{0}: name '{1}' does not match the folder name" -f $d.Name, $fm.Name) }
+      if ([string]::IsNullOrWhiteSpace($fm.Description)) { $skillProblems += ('{0}: description is missing or empty' -f $d.Name) }
+    }
+    Write-Check ($(if ($skillProblems.Count) { 'FAIL' } else { 'PASS' })) ('Skill folders have a valid SKILL.md ({0} folders)' -f $skillFolders.Count) $skillProblems
   }
-  Write-Check ($(if ($skillProblems.Count) { 'FAIL' } else { 'PASS' })) ('Skill folders have a valid SKILL.md ({0} folders)' -f $skillFolders.Count) $skillProblems
 }
 
-# 8. README mentions every skill folder and every file under templates/ and docs/
-$readmePath = Join-Path $repo 'README.md'
+$readmePath = Get-RepoPath 'README.md'
+$readmeExists = Test-Path -LiteralPath $readmePath -PathType Leaf
 $readme = ''
-if (Test-Path -LiteralPath $readmePath -PathType Leaf) { $readme = [IO.File]::ReadAllText($readmePath, (New-Object Text.UTF8Encoding($false))) }
-if (-not (Test-Path -LiteralPath $readmePath -PathType Leaf)) { Write-Check 'SKIP' 'README mentions every skill, template and doc' @('README.md is missing') }
-else {
-  $unmentioned = @()
-  foreach ($d in $skillFolders) {
-    if ($readme.IndexOf($d.Name, [StringComparison]::Ordinal) -lt 0) { $unmentioned += ('README.md does not mention skill folder {0}' -f $d.Name) }
-  }
-  $listed = 0
-  foreach ($sub in @('templates', 'docs')) {
-    $dir = Join-Path $repo $sub
-    if (-not (Test-Path -LiteralPath $dir -PathType Container)) { continue }
-    foreach ($f in @(Get-ChildItem -LiteralPath $dir -File -Recurse)) {
-      $listed++
-      if ($readme.IndexOf($f.Name, [StringComparison]::Ordinal) -lt 0) { $unmentioned += ('README.md does not mention {0}/{1}' -f $sub, $f.Name) }
+if ($readmeExists) { $readme = Read-Utf8 $readmePath }
+
+# True when the README names $name inside one backtick span or as a link target. A bare word elsewhere in the text, or text
+# between two spans on one line, does not count.
+function Test-Indexed([string]$text, [string]$name) {
+  $q = [regex]::Escape($name)
+  $edge = '(?<![A-Za-z0-9_.\-])' + $q
+  if (-not $name.EndsWith('/')) { $edge += '(?![A-Za-z0-9_\-])' }
+  foreach ($span in [regex]::Matches($text, '`[^`\r\n]*`')) { if ([regex]::IsMatch($span.Value, $edge)) { return $true } }
+  return [regex]::IsMatch($text, '\]\([^)\s]*' + $edge + '[^)\s]*\)')
+}
+
+# 8. README names every skill folder, doc, template, example, tool and top-level folder
+if (Test-Wanted 8) {
+  if (-not $publicLayout) { Write-Check 'SKIP' 'README names every skill, file and folder' $layoutSkip }
+  elseif (-not $readmeExists) { Write-Check 'SKIP' 'README names every skill, file and folder' @('README.md is missing') }
+  else {
+    $unmentioned = @()
+    foreach ($d in $skillFolders) {
+      if (-not (Test-Indexed $readme $d.Name)) { $unmentioned += ('README.md does not name skill folder {0}' -f $d.Name) }
     }
+    $listed = 0
+    foreach ($sub in @('templates', 'docs', 'examples')) {
+      $dir = Get-RepoPath $sub
+      if (-not (Test-Path -LiteralPath $dir -PathType Container)) { continue }
+      foreach ($f in @(Get-ChildItem -LiteralPath $dir -File -Recurse)) {
+        $listed++
+        $inner = $f.FullName.Substring($dir.Length + 1).Replace('\', '/')
+        $named = (Test-Indexed $readme $inner) -or (($f.Name -ne 'README.md') -and (Test-Indexed $readme $f.Name))
+        if (-not $named) { $unmentioned += ('README.md does not name {0}/{1}' -f $sub, $inner) }
+      }
+    }
+    foreach ($sub in @('tools', '.githooks')) {
+      $dir = Get-RepoPath $sub
+      if (-not (Test-Path -LiteralPath $dir -PathType Container)) { continue }
+      $pattern = if ($sub -eq 'tools') { '*.ps1' } else { '*' }
+      foreach ($f in @(Get-ChildItem -LiteralPath $dir -File -Filter $pattern)) {
+        $listed++
+        if (-not (Test-Indexed $readme $f.Name)) { $unmentioned += ('README.md does not name {0}/{1}' -f $sub, $f.Name) }
+      }
+    }
+    $folders = @()
+    if ($null -ne $candidates) { $folders = @($candidates | Where-Object { $_.Contains('/') } | ForEach-Object { $_.Substring(0, $_.IndexOf('/')) } | Sort-Object -Unique) }
+    foreach ($f in $folders) {
+      $listed++
+      if (-not (Test-Indexed $readme ($f + '/'))) { $unmentioned += ('README.md does not name top-level folder {0}/' -f $f) }
+    }
+    Write-Check ($(if ($unmentioned.Count) { 'FAIL' } else { 'PASS' })) ('README names every skill, file and folder ({0} skills, {1} other entries)' -f $skillFolders.Count, $listed) $unmentioned
   }
-  Write-Check ($(if ($unmentioned.Count) { 'FAIL' } else { 'PASS' })) ('README mentions every skill, template and doc ({0} skills, {1} files)' -f $skillFolders.Count, $listed) $unmentioned
 }
 
 # 9. Counts stated in README.md match the disk
-if (-not (Test-Path -LiteralPath $readmePath -PathType Leaf)) { Write-Check 'SKIP' 'Counts stated in README match the disk' @('README.md is missing') }
-else {
-  $tplDir = Join-Path $repo 'templates'
-  $tplCount = 0
-  if (Test-Path -LiteralPath $tplDir -PathType Container) { $tplCount = @(Get-ChildItem -LiteralPath $tplDir -File -Recurse).Count }
-  $phrases = @([regex]::Matches($readme, '(?i)\b(\d+)\s+(shared\s+skills?|skills?|templates?)\b'))
-  if ($phrases.Count -eq 0) { Write-Check 'SKIP' 'Counts stated in README match the disk' @('README.md states no "N shared skills", "N skills" or "N templates" count, so there is nothing to compare') }
+if (Test-Wanted 9) {
+  if (-not $publicLayout) { Write-Check 'SKIP' 'Counts stated in README match the disk' $layoutSkip }
+  elseif (-not $readmeExists) { Write-Check 'SKIP' 'Counts stated in README match the disk' @('README.md is missing') }
   else {
-    $wrong = @()
-    foreach ($m in $phrases) {
-      $stated = [int]$m.Groups[1].Value
-      $kind = $m.Groups[2].Value.ToLower()
-      $actual = if ($kind -like '*skill*') { $skillFolders.Count } else { $tplCount }
-      if ($stated -ne $actual) { $wrong += ('README says "{0}", disk has {1}' -f $m.Value, $actual) }
+    $tplDir = Get-RepoPath 'templates'
+    $tplCount = 0
+    if (Test-Path -LiteralPath $tplDir -PathType Container) { $tplCount = @(Get-ChildItem -LiteralPath $tplDir -File -Recurse).Count }
+    $phrases = @([regex]::Matches($readme, '(?i)\b(\d+)\s+(shared\s+skills?|skills?|templates?)\b'))
+    if ($phrases.Count -eq 0) { Write-Check 'FAIL' 'Counts stated in README match the disk' @('README.md states no "N shared skills", "N skills" or "N templates" count; the check needs one to compare, so rewording must not remove it') }
+    else {
+      $wrong = @()
+      foreach ($m in $phrases) {
+        $stated = [int]$m.Groups[1].Value
+        $kind = $m.Groups[2].Value.ToLower()
+        $actual = if ($kind -like '*skill*') { $skillFolders.Count } else { $tplCount }
+        if ($stated -ne $actual) { $wrong += ('README says "{0}", disk has {1}' -f $m.Value, $actual) }
+      }
+      Write-Check ($(if ($wrong.Count) { 'FAIL' } else { 'PASS' })) ('Counts stated in README match the disk ({0} stated)' -f $phrases.Count) $wrong
     }
-    Write-Check ($(if ($wrong.Count) { 'FAIL' } else { 'PASS' })) ('Counts stated in README match the disk ({0} stated)' -f $phrases.Count) $wrong
   }
 }
 
 # 10. The template checker works: it finds markers in the shipped (blank) templates, none in a clean file.
 #     The shipped templates are blanks, so they SHOULD still contain <<FILL ...>> markers. Finding at
 #     least one proves the checker can go red; a clean temp file proves it can also go green.
-$checker = Join-Path $repo 'tools/check-templates.ps1'
-if (-not (Test-Path -LiteralPath $checker -PathType Leaf)) { Write-Check 'SKIP' 'Template checker finds markers and clears a clean file' @('tools/check-templates.ps1 is missing') }
-elseif (-not (Test-Path -LiteralPath (Join-Path $repo 'templates') -PathType Container)) { Write-Check 'SKIP' 'Template checker finds markers and clears a clean file' @('templates/ is missing') }
-else {
-  $problems = @()
-  $out1 = (& $PsExe -NoProfile -File $checker -Path (Join-Path $repo 'templates') 2>&1 | Out-String)
-  $code1 = $LASTEXITCODE
-  if ($code1 -ne 1) { $problems += ('against templates/ it exited {0}, expected 1' -f $code1) }
-  if ($out1 -notmatch '(?m)^([1-9]\d*) markers? in ') { $problems += 'against templates/ it did not report at least one marker' }
-  $clean = Join-Path ([IO.Path]::GetTempPath()) ('playbook-clean-' + [guid]::NewGuid().ToString('N') + '.md')
-  try {
-    [IO.File]::WriteAllText($clean, "# A file with no markers`nNothing to fill here.`n", (New-Object Text.UTF8Encoding($false)))
-    $out2 = (& $PsExe -NoProfile -File $checker -Path $clean 2>&1 | Out-String)
-    $code2 = $LASTEXITCODE
-    if ($code2 -ne 0) { $problems += ('against a marker-free file it exited {0}, expected 0' -f $code2) }
-    if ($out2 -notmatch '(?m)^0 markers in ') { $problems += 'against a marker-free file it did not report "0 markers"' }
+if (Test-Wanted 10) {
+  $checker = Get-RepoPath 'tools/check-templates.ps1'
+  if (-not $publicLayout) { Write-Check 'SKIP' 'Template checker finds markers and clears a clean file' $layoutSkip }
+  elseif (-not (Test-Path -LiteralPath $checker -PathType Leaf)) { Write-Check 'SKIP' 'Template checker finds markers and clears a clean file' @('tools/check-templates.ps1 is missing') }
+  elseif (-not (Test-Path -LiteralPath (Get-RepoPath 'templates') -PathType Container)) { Write-Check 'SKIP' 'Template checker finds markers and clears a clean file' @('templates/ is missing') }
+  else {
+    $problems = @()
+    $out1 = (& $PsExe -NoProfile -File $checker -Path (Get-RepoPath 'templates') 2>&1 | Out-String)
+    $code1 = $LASTEXITCODE
+    if ($code1 -ne 1) { $problems += ('against templates/ it exited {0}, expected 1' -f $code1) }
+    if ($out1 -notmatch '(?m)^([1-9]\d*) markers? in ') { $problems += 'against templates/ it did not report at least one marker' }
+    $clean = Join-Path ([IO.Path]::GetTempPath()) ('playbook-clean-' + [guid]::NewGuid().ToString('N') + '.md')
+    try {
+      [IO.File]::WriteAllText($clean, "# A file with no markers`nNothing to fill here.`n", $utf8)
+      $out2 = (& $PsExe -NoProfile -File $checker -Path $clean 2>&1 | Out-String)
+      $code2 = $LASTEXITCODE
+      if ($code2 -ne 0) { $problems += ('against a marker-free file it exited {0}, expected 0' -f $code2) }
+      if ($out2 -notmatch '(?m)^0 markers in ') { $problems += 'against a marker-free file it did not report "0 markers"' }
+    }
+    finally { Remove-Item -LiteralPath $clean -Force -ErrorAction SilentlyContinue }
+    Write-Check ($(if ($problems.Count) { 'FAIL' } else { 'PASS' })) 'Template checker finds markers and clears a clean file' $problems
   }
-  finally { Remove-Item -LiteralPath $clean -Force -ErrorAction SilentlyContinue }
-  Write-Check ($(if ($problems.Count) { 'FAIL' } else { 'PASS' })) 'Template checker finds markers and clears a clean file' $problems
 }
 
-# 11. Engine tests, when the file exists (written separately; absent means SKIP, not PASS)
-$engineTest = Join-Path $repo 'tools/test-engine.ps1'
-if (-not (Test-Path -LiteralPath $engineTest -PathType Leaf)) { Write-Check 'SKIP' 'Engine tests (tools/test-engine.ps1)' @('tools/test-engine.ps1 does not exist yet') }
-else {
-  $engOut = (& $PsExe -NoProfile -File $engineTest 2>&1 | Out-String)
-  $engCode = $LASTEXITCODE
-  if ($engCode -eq 0) { Write-Check 'PASS' 'Engine tests (tools/test-engine.ps1)' }
-  else { Write-Check 'FAIL' 'Engine tests (tools/test-engine.ps1)' (@('exit code ' + $engCode) + @(($engOut -split "`r?`n") | Where-Object { $_ -match '\S' } | Select-Object -Last 15)) }
+# 11. Engine tests, when the file exists (absent means SKIP, not PASS)
+if (Test-Wanted 11) {
+  $engineTest = Get-RepoPath 'tools/test-engine.ps1'
+  if (-not $publicLayout) { Write-Check 'SKIP' 'Engine tests (tools/test-engine.ps1)' $layoutSkip }
+  elseif (-not (Test-Path -LiteralPath $engineTest -PathType Leaf)) { Write-Check 'SKIP' 'Engine tests (tools/test-engine.ps1)' @('tools/test-engine.ps1 does not exist yet') }
+  else {
+    $engOut = (& $PsExe -NoProfile -File $engineTest 2>&1 | Out-String)
+    $engCode = $LASTEXITCODE
+    if ($engCode -eq 0) { Write-Check 'PASS' 'Engine tests (tools/test-engine.ps1)' }
+    else { Write-Check 'FAIL' 'Engine tests (tools/test-engine.ps1)' (@('exit code ' + $engCode) + @(($engOut -split "`r?`n") | Where-Object { $_ -match '\S' } | Select-Object -Last 15)) }
+  }
+}
+
+# 12. No real Windows user-profile path in a documentation file. Values are never printed, only file and line.
+if (Test-Wanted 12) {
+  if (-not $publicLayout) { Write-Check 'SKIP' 'No real user-profile path in documentation' $layoutSkip }
+  elseif ($null -eq $candidates) { Write-Check 'SKIP' 'No real user-profile path in documentation' @('git cannot list the files here') }
+  else {
+    $docFiles = @($candidates | Where-Object { $_ -match '\.(md|txt|json|ya?ml)$' -or $_ -like 'templates/*' })
+    $profilePath = New-Object Text.RegularExpressions.Regex('(?<![A-Za-z0-9])[A-Za-z]:[\\/]+Users[\\/]+([^\\/\s"''|*?`]+)', 'IgnoreCase')
+    $placeholder = '^(<.*|%.*|\$.*|\{.*|you|yourname|your-name|username|user|name|me|example)$'
+    $realPaths = @()
+    foreach ($rel in $docFiles) {
+      $path = Get-RepoPath $rel
+      if (-not (Test-Path -LiteralPath $path -PathType Leaf)) { continue }
+      $n = 0
+      foreach ($line in [IO.File]::ReadLines($path)) {
+        $n++
+        foreach ($m in $profilePath.Matches($line)) {
+          if ($m.Groups[1].Value -notmatch $placeholder) { $realPaths += ('user-profile path: {0}:{1}' -f $rel, $n) }
+        }
+      }
+    }
+    Write-Check ($(if ($realPaths.Count) { 'FAIL' } else { 'PASS' })) ('No real user-profile path in documentation ({0} files)' -f $docFiles.Count) $realPaths
+  }
 }
 
 Write-Host ''

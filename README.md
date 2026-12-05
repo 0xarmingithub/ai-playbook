@@ -149,8 +149,10 @@ which tells it which side changed. If both changed it reports CONFLICT and moves
 | Folder | What it holds |
 |---|---|
 | `tools/` | `playbook.ps1` (the engine), `manifest.json` (empty allow-list), `scan-allow.txt`, `health.ps1` (self-check), `check-templates.ps1` (lists unfilled markers), and the tests `test-scan.ps1`, `test-engine.ps1`, `test-health.ps1` |
-| `templates/` | Blank starting points: `manifest.example.json`, `redact.local.example.json`, `global-CLAUDE.md`, `workspace-CLAUDE.md`, `workspace-AGENTS.md`, `PROFILE.md`, `working-reference.md` (a current-state file), `gotchas-template.md`, and `hooks/` (`precompact_snapshot.py`, `postcompact_handoff.py`: save a snapshot before compaction, then ask for a handoff after it) |
+| `templates/` | Blank starting points: `manifest.example.json`, `redact.local.example.json`, `global-CLAUDE.md`, `workspace-CLAUDE.md`, `workspace-AGENTS.md`, `PROFILE.md`, `working-reference.md` (a current-state file), `gotchas-template.md`, and `hooks/` (`hooks/README.md`, `precompact_snapshot.py`, `postcompact_handoff.py`: save a snapshot before compaction, then ask for a handoff after it) |
 | `shared/` | 7 shared skills (all generic), each installed identically into every workspace that wants it: `double-critique` (two-round self-review), `session-start`, `end-of-session`, `pre-close-verification`, `branch-hygiene`, `directional-prompting`, and `prod-deploy` (an optional template) |
+| `.githooks/` | `pre-commit`: runs `tools/playbook.ps1 scan -Staged`, so a commit is blocked when the staged content holds a secret or a sensitive identifier |
+| `.github/` | `workflows/health.yml`: runs `health.ps1`, `test-health.ps1`, `test-engine.ps1` and `test-scan.ps1` on Linux and Windows, plus a control step that plants a bad file and expects `health.ps1` to fail |
 | `extras/` | Optional skills, hooks, an agent and an output style taken from a working setup (plain-language, unslop, read-size gate, and more). Read before adopting |
 | `vm-kit/` | Scripts and a guided prompt that turn a free cloud VM into a Claude workstation you control from your phone, with Google Drive sync |
 | `docs/` | `DESIGN.md` (why), `THIRD-PARTY.md` (what others made, and how to vet it), `SHARING.md` (before you publish), `RESTORE.md`, `LOADING.md` (what Claude Code loads and how to check), `SKILLS.md` (writing and testing a skill), `MEMORY.md` (notes and memory habits), `AI-SEARCH.md` (AI search and SEO: what to do first), `POWERSHELL.md` (PowerShell traps and the safe file writer) |
@@ -184,14 +186,15 @@ For a team, an owner can put the marketplace and `"enabledPlugins": {"playbook-s
 .\tools\playbook.ps1 capture -Scope myapp # live -> repo (add -DryRun to preview)
 .\tools\playbook.ps1 install -Scope core  # repo -> live (backs up what it overwrites; also restores a live file that was synced once and then deleted)
 .\tools\playbook.ps1 baseline -Scope myapp # accept a reviewed pair that differs on purpose (a platform variant), copying nothing
-.\tools\playbook.ps1 scan                 # secrets and sensitive data (also the pre-commit hook)
+.\tools\playbook.ps1 scan                 # secrets and sensitive data in the working tree
+.\tools\playbook.ps1 scan -Staged         # the same on the staged content (what the pre-commit hook runs)
 .\tools\playbook.ps1 inventory            # write docs/INVENTORY.md: every plugin, skill, agent, hook
 ```
 
 ## Daily flow
 
 1. Edit rules or skills where you always do (the workspace or `~/.claude`).
-2. `capture -Scope <name>`, then `git add -A` and `git commit`.
+2. `capture -Scope <name>`, then `git add -A` and `git commit`. `capture` and `install` exit 1 when a CONFLICT, an UNREADABLE file or a scan-blocked file was left undone: stop there instead of committing.
 3. Push when you decide to. A line in your global rules file can tell Claude to do steps 1 and 2 and to ask before step 3.
 
 To change a shared skill: edit it in any one workspace, run `capture -Scope shared`, then `install -Scope shared`.
@@ -202,8 +205,9 @@ Workspace-specific rules go in that skill folder's `PROFILE.md`, never in the sh
 - **Allow-list.** Only paths named in the manifest are copied. Always skipped: `.env*`, `settings.local.json`, keys,
   `.credentials.json`, `*.bak*`, logs, caches, archives, and files over 1.5 MB.
 - **Scan.** Blocks tokens and keys, and sensitive identifiers: public IP addresses, emails, Azure subscription ids.
-  It checks what git would commit, before every capture and on every commit. A reviewed false positive goes in
-  `tools/scan-allow.txt` with a comment. Never allow-list another organisation's data without asking its owner.
+  `scan` checks what git would commit (the working tree) and runs before every capture; the pre-commit hook runs
+  `scan -Staged`, which reads the staged content instead. A reviewed false positive goes in `tools/scan-allow.txt` as
+  `path|pattern|reason` (the reason is optional). Never allow-list another organisation's data without asking its owner.
 - **Redaction.** For files that mix rules with infrastructure details. The patterns name what they hide, so they live
   in git-ignored `tools/redact.local.json`. With that file missing, the tool refuses to copy those files at all.
 - **Not copied by design.** Project knowledge (changelogs, runbooks, server notes, session state).
