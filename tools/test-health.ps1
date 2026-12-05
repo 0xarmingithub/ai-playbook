@@ -132,6 +132,9 @@ $cases = @(
   @{ Name = 'invalid JSON file'; Only = '1'
      Token = 'tools/zz-plant-bad.json'
      Plant = { Add-PlantedFile 'tools/zz-plant-bad.json' "{ `"a`": `n" } },
+  @{ Name = 'control: JSON with an empty property name (as in package-lock.json) parses'; Only = '1'; Control = $true
+     Token = 'tools/zz-plant-emptykey.json'
+     Plant = { Add-PlantedFile 'tools/zz-plant-emptykey.json' "{ `"packages`": { `"`": { `"name`": `"x`" } } }`n" } },
   @{ Name = 'non-ASCII byte in a tracked file'; Only = '2'
      Token = 'non-ASCII: docs/DESIGN.md'
      Plant = { Edit-PlantedFile 'docs/DESIGN.md' { param($b) $b + [byte[]](0x63, 0x61, 0x66, 0xC3, 0xA9, 0x0A) } } },
@@ -142,8 +145,8 @@ $cases = @(
   @{ Name = 'non-ASCII byte in a file whose name has a non-ASCII letter'; Only = '2'
      Token = 'non-ASCII: docs/zz-plant-caf'
      Plant = { Add-PlantedFile ('docs/zz-plant-caf' + [char]0xE9 + '.md') ('caf' + [char]0xE9 + "`n") } },
-  @{ Name = 'file git lists but that is missing on disk'; Only = '2'
-     Token = 'listed by git but not found on disk: docs/zz-plant-gone.md'
+  @{ Name = 'control: a tracked file deleted on disk (deletion not committed) is not reported'; Only = '2,12'; Control = $true
+     Token = 'docs/zz-plant-gone.md'
      Gone = 'docs/zz-plant-gone.md'
      Plant = { Add-PlantedFile 'docs/zz-plant-gone.md' "will be removed`n" } },
   @{ Name = 'byte order mark in a tracked file'; Only = '2'
@@ -347,14 +350,16 @@ try {
   New-Item -ItemType Directory -Force -Path (Join-Path $tmpMini 'tools') | Out-Null
   [IO.File]::WriteAllText((Get-NativePath $tmpMini 'tools/manifest.json'), "{ `"roots`": { } }`n", $utf8)
   [IO.File]::WriteAllText((Get-NativePath $tmpMini '.gitignore'), "tools/*.local.json`n.playbook-state.json`n", $utf8)
+  # A non-ASCII file is normal in another repository: the ASCII check (2) belongs to the public layout and must say SKIP.
+  [IO.File]::WriteAllText((Get-NativePath $tmpMini 'notes.md'), ('caf' + [char]0xE9 + "`n"), $utf8)
   $ErrorActionPreference = 'Continue'
   & git -C $tmpMini init -q 2>&1 | Out-Null
   & git -C $tmpMini add -A 2>&1 | Out-Null
   $ErrorActionPreference = 'Stop'
   $good = Invoke-Health $tmp '' $tmpMini
-  $okGood = ($good.Code -eq 0) -and ($good.Text -match '\[PASS\] JSON parses \(1 files\)') -and ($good.Text -match '\[SKIP\] Required files present') -and ($good.Text -match 'skipped [1-9]')
-  $results += @{ Name = '-Root: a clean other repository passes, layout checks say SKIP'; State = $(if ($okGood) { 'PASS' } else { 'FAIL' }) }
-  Write-Host ('[{0}] -Root: a clean other repository passes and the layout checks say SKIP (exit {1})' -f $(if ($okGood) { 'PASS' } else { 'FAIL' }), $good.Code) -ForegroundColor $(if ($okGood) { 'Green' } else { 'Red' })
+  $okGood = ($good.Code -eq 0) -and ($good.Text -match '\[PASS\] JSON parses \(1 files\)') -and ($good.Text -match '\[SKIP\] Required files present') -and ($good.Text -match '\[SKIP\] Files are ASCII') -and ($good.Text -match 'skipped [1-9]')
+  $results += @{ Name = '-Root: a clean other repository passes, layout checks (ASCII included) say SKIP'; State = $(if ($okGood) { 'PASS' } else { 'FAIL' }) }
+  Write-Host ('[{0}] -Root: a clean other repository with a non-ASCII file passes and the layout checks say SKIP (exit {1})' -f $(if ($okGood) { 'PASS' } else { 'FAIL' }), $good.Code) -ForegroundColor $(if ($okGood) { 'Green' } else { 'Red' })
   if (-not $okGood) { $good.Lines | ForEach-Object { Write-Host "  $_" } }
   [IO.File]::WriteAllText((Get-NativePath $tmpMini 'tools/zz-mini-bad.json'), "{ `"a`": `n", $utf8)
   $bad = Invoke-Health $tmp '' $tmpMini

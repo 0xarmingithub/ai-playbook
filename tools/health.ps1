@@ -11,7 +11,8 @@
   Checks:
     1. Every JSON file under tools/ and templates/ parses (an invalid escape here once broke status).
     2. Every file git tracks or would add (untracked and not ignored) is ASCII-only with no byte order mark, and every
-       path git lists exists on disk (a listed-but-missing path is a FAIL, not a skip).
+       path git lists exists on disk (a listed-but-missing path is a FAIL, not a skip). A tracked file deleted on disk
+       (a deletion not yet committed) is left out of this check and of check 12.
     3. The required documents and tools are present.
     4. Machine-local files are git-ignored and not tracked.
     5. The sensitive-data scan is clean on this repository.
@@ -28,9 +29,10 @@
        $env:USERPROFILE is fine.
 
 .PARAMETER Root
-  Check another repository instead of the one this script lives in. Checks 1, 2, 4, 5 and 7 apply to any repository
-  (5 needs the root's own tools/playbook.ps1). Checks 3, 6, 8, 9, 10, 11 and 12 describe the public repository layout
-  and run only when the root has tools/health.ps1; otherwise they report SKIP.
+  Check another repository instead of the one this script lives in. Checks 1, 4, 5 and 7 apply to any repository
+  (5 needs the root's own tools/playbook.ps1). Checks 2, 3, 6, 8, 9, 10, 11 and 12 describe the public repository layout
+  and run only when the root has tools/health.ps1; otherwise they report SKIP. Check 2 still FAILs on any root when git
+  is installed but cannot list the files.
 
 .PARAMETER Only
   Comma-separated check numbers to run, for example "2,5". The test of this script uses it to run one check at a time.
@@ -113,10 +115,15 @@ function Get-GitList([string[]]$GitArgs) {
 $gitTracked = Get-GitList @('ls-files')
 # Tracked files plus untracked files that are not ignored: what the next `git add` would take.
 $gitCandidates = Get-GitList @('ls-files', '--cached', '--others', '--exclude-standard')
+# Files still in the index but deleted on disk (a deletion not yet committed). They are left out of the checks that read
+# file contents. If this list cannot be read, nothing is left out, so such a file still shows as missing.
+$gitDeleted = Get-GitList @('ls-files', '--deleted')
+$deletedSet = New-Object 'System.Collections.Generic.HashSet[string]' ([StringComparer]::Ordinal)
+if ($gitDeleted.Ok) { foreach ($d in $gitDeleted.Files) { [void]$deletedSet.Add($d) } }
 $tracked = $null; $candidates = $null
 if ($gitTracked.Ok) { $tracked = @($gitTracked.Files) }
 # Case-sensitive, so two paths that differ only in case (two files on Linux) are both kept.
-if ($gitCandidates.Ok) { $candidates = @($gitCandidates.Files | Sort-Object -Unique -CaseSensitive) }
+if ($gitCandidates.Ok) { $candidates = @($gitCandidates.Files | Where-Object { -not $deletedSet.Contains($_) } | Sort-Object -Unique -CaseSensitive) }
 
 # A check that needs the file list: SKIP when git is not installed, FAIL (with git's reason) when git is there but cannot list.
 function Write-NoListCheck([string]$Name, $GitResult) {
@@ -124,9 +131,28 @@ function Write-NoListCheck([string]$Name, $GitResult) {
   else { Write-Check 'FAIL' $Name @($GitResult.Reason) }
 }
 
-# The layout checks (3, 6, 8, 9, 10, 11, 12) describe the public repository; another root runs them only when it has the same tooling.
+# The layout checks (2, 3, 6, 8, 9, 10, 11, 12) describe the public repository; another root runs them only when it has the same tooling.
 $publicLayout = Test-Path -LiteralPath (Get-RepoPath 'tools/health.ps1') -PathType Leaf
 $layoutSkip = @('this root has no tools/health.ps1, so it does not have the public repository layout this check describes')
+
+function Get-JsonError([string]$Text) {
+  # Returns $null when the text parses, else the parser's first error line. Windows PowerShell's ConvertFrom-Json refuses
+  # an empty property name, which is valid JSON (package-lock.json has one); only text with such a name gets a second parser.
+  try { [void]($Text | ConvertFrom-Json); return $null }
+  catch { $first = $_.Exception.Message.Split("`n")[0] }
+  if ($Text -notmatch '""\s*:') { return $first }
+  try {
+    if ($PSVersionTable.PSEdition -eq 'Core') { [void]($Text | ConvertFrom-Json -AsHashtable) }
+    else {
+      Add-Type -AssemblyName System.Web.Extensions
+      $js = New-Object System.Web.Script.Serialization.JavaScriptSerializer
+      $js.MaxJsonLength = [int]::MaxValue; $js.RecursionLimit = 1000
+      [void]$js.DeserializeObject($Text)
+    }
+    return $null
+  }
+  catch { return $first }
+}
 
 # 1. JSON parses
 if (Test-Wanted 1) {
@@ -135,8 +161,8 @@ if (Test-Wanted 1) {
   if ($jsonDirs.Count) { $jsonFiles = @(Get-ChildItem -LiteralPath $jsonDirs -Filter *.json -File -Recurse) }
   $badJson = @()
   foreach ($f in $jsonFiles) {
-    try { [void](Read-Utf8 $f.FullName | ConvertFrom-Json) }
-    catch { $badJson += ('{0}: {1}' -f $f.FullName.Substring($repo.Length + 1).Replace('\', '/'), $_.Exception.Message.Split("`n")[0]) }
+    $jsonErr = Get-JsonError (Read-Utf8 $f.FullName)
+    if ($null -ne $jsonErr) { $badJson += ('{0}: {1}' -f $f.FullName.Substring($repo.Length + 1).Replace('\', '/'), $jsonErr) }
   }
   if ($jsonFiles.Count -eq 0) { Write-Check 'SKIP' 'JSON parses' @('no JSON files found under tools/ or templates/') }
   else { Write-Check ($(if ($badJson.Count) { 'FAIL' } else { 'PASS' })) ('JSON parses ({0} files)' -f $jsonFiles.Count) $badJson }
@@ -144,7 +170,9 @@ if (Test-Wanted 1) {
 
 # 2. ASCII only, no BOM, for tracked and not-yet-tracked files
 if (Test-Wanted 2) {
+  # A git that cannot list files is reported first, on any root; only then does another root's layout make this a SKIP.
   if ($null -eq $candidates) { Write-NoListCheck 'Files are ASCII only with no BOM' $gitCandidates }
+  elseif (-not $publicLayout) { Write-Check 'SKIP' 'Files are ASCII only with no BOM' $layoutSkip }
   else {
     $nonAscii = @(); $boms = @(); $gone = @()
     foreach ($rel in $candidates) {
