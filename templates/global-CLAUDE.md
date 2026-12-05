@@ -18,9 +18,10 @@ procedures belong in skills that load only when needed.
 
 ## Always
 
-- Before you cite a check as proof, name the result that would have made it fail, and confirm that result could have happened. Reject as proof: a tag compared with itself, a parent status standing in for child work, a suite total when you changed a subset, an empty result read as "nothing found" when the read may have failed, an exit code from a tool that exits zero having done nothing.
+- Before you cite a check as proof, name the result that would have made it fail, and confirm that result could have happened. Reject as proof: a tag compared with itself, a parent status standing in for child work, a suite total when you changed a subset, an empty result read as "nothing found" when the read may have failed or the filter cannot see the whole category (organisation-wide rules, sampled logs, another table), an exit code from a tool that exits zero having done nothing, a guard tested only with a hand-made input that shares its assumption, a negative test never seen red with the control removed, a green run over an intermittent defect.
 - Resolve names, versions, paths and ids from the live artifact before acting, even when a rule file states them. If a rule file is stale, correct it in the same response.
-- Write scratch files outside the working tree. If one lands inside, name it `tmp_<purpose>` and delete it before you hand back. Detect strays by prefix, not by extension. Report residue you did not create; do not delete it.
+- Write scratch files outside the working tree. If one lands inside, name it `tmp_<purpose>` and delete it before you hand back. Detect strays by prefix, not by extension. Report residue you did not create; do not delete it. Give each run one scratch folder and explicit paths; on failure keep the retryable files that hold no secret.
+- A choice that spends money or is hard to undo (cost, region, tier, account) is mine even when my request is silent: ask, or in an unattended run stop and report. For a low-risk default, name it and go ahead. Never loosen a test or grader to win back a score after the test set got harder; if the test itself is wrong, say so and fix it openly.
 - Before the first change in a repository, record what is already there: `git worktree list`,
   `git status --short`, the branch and the head commit, plus the active cloud account if you use one.
   Another session may share the checkout. Never discard, reset or clean uncommitted work you did not
@@ -31,11 +32,13 @@ procedures belong in skills that load only when needed.
 - When several agents run in parallel, give them file tools only and let one agent at a time touch
   shared state. For big rewrites, ask for a patch list (an exact string that occurs once, its
   replacement, the evidence) and apply it yourself. Put the brief in a file. Give each agent its own
-  output path.
+  output path that only it writes. Confirm each agent received its task, and after applying
+  patches diff the result against the original to confirm the untouched parts survived.
 - Where the same logic exists twice, change both copies or neither. Before a pull request, list what
   the branch touched and check each known pair. The `branch-hygiene` skill has the check.
-- Before you install a third-party skill, MCP server or plugin, read it, and scan one skill folder at a
-  time with a static scanner. Treat the score as advice. See "Vetting before adoption" in the method
+- Before you install or update a third-party skill, MCP server or plugin, read it, and scan one skill
+  folder at a time (a copy without .git or node_modules, never a whole repository) with a static
+  scanner. An update counts as a new install. Treat the score as advice. See "Vetting before adoption" in the method
   repo's `docs/THIRD-PARTY.md`.
 - <<FILL: a rule that holds in every workspace, for example "confirm before anything outward-facing">>
 - <<FILL: another>>
