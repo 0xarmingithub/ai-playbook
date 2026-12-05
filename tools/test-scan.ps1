@@ -53,6 +53,14 @@ $cases = @(
   @{ File = 'p21-sas-line-start.md'; Text = ('si' + 'g=' + ('C3d4' * 6));                                 Expect = 'sas-signature' },
   @{ File = 'p22-utf16-le.md';    Text = ('token ' + $tok); Enc = 'utf16le';                           Expect = 'github-token' },
   @{ File = 'p23-utf16-be.md';    Text = ('token ' + $tok); Enc = 'utf16be';                           Expect = 'github-token' },
+  @{ File = 'p24-utf32-le.md';    Text = ('token ' + $tok); Enc = 'utf32le';                           Expect = 'github-token' },
+  @{ File = 'p25-utf32-be.md';    Text = ('token ' + $tok); Enc = 'utf32be';                           Expect = 'github-token' },
+  @{ File = 'p26-sas-colon.md';   Text = ('si' + 'g: ' + ('D4e5' * 6));                                Expect = 'sas-signature' },
+  @{ File = 'p27-sas-json.md';    Text = ('{ "si' + 'g":"' + ('E5f6' * 6) + '" }');                    Expect = 'sas-signature' },
+  @{ File = 'p28-sas-urlsafe.md'; Text = ('https://h/c?sv=2023&si' + 'g=' + ('Ab-_' * 6));             Expect = 'sas-signature' },
+  @{ File = 'n14-signature-word.md'; Text = 'signature: see below for the details';                    Expect = '' },
+  @{ File = 'n15-short-sig-colon.md'; Text = ('si' + 'g: abc');                                         Expect = '' },
+  @{ File = 'n16-design-colon.md'; Text = ('des' + 'ign: ' + ('A' * 24));                              Expect = '' },
   @{ File = 'n12-design-word.md'; Text = ('des' + 'ign' + '=' + ('A' * 24));                           Expect = '' },
   @{ File = 'n13-binary-skipped.md'; Raw = $true;                                                      Expect = '' },
   @{ File = 'n1-version.md';      Text = 'Version 1.2.3.4 released';                                    Expect = '' },
@@ -96,6 +104,8 @@ try {
     $enc = switch ($(if ($c.ContainsKey('Enc')) { $c.Enc } else { '' })) {
       'utf16le' { New-Object Text.UnicodeEncoding($false, $true) }
       'utf16be' { New-Object Text.UnicodeEncoding($true, $true) }
+      'utf32le' { New-Object Text.UTF32Encoding($false, $true) }
+      'utf32be' { New-Object Text.UTF32Encoding($true, $true) }
       default { New-Object Text.UTF8Encoding($false) }
     }
     [IO.File]::WriteAllText($path, ($c.Text + "`n"), $enc)
@@ -182,6 +192,8 @@ try {
   $s6 = 's6-caf' + [char]0xE9 + '.md'
   Set-Probe $s6 ('token ' + $tok)
   [IO.File]::WriteAllText((Join-Path $tmp "$sf/s7-utf16.md"), ('token ' + $tok + "`n"), (New-Object Text.UnicodeEncoding($false, $true)))
+  [IO.File]::WriteAllText((Join-Path $tmp "$sf/s8-utf32le.md"), ('token ' + $tok + "`n"), (New-Object Text.UTF32Encoding($false, $true)))
+  [IO.File]::WriteAllText((Join-Path $tmp "$sf/s9-utf32be.md"), ('token ' + $tok + "`n"), (New-Object Text.UTF32Encoding($true, $true)))
   Set-Probe 's3-secret-then-deleted.md' ('token ' + $tok)
   Set-Probe 's4-allowed.md' ('token ' + $tok)
   [IO.File]::AppendAllText((Join-Path $tmp 'tools/scan-allow.txt'), ("`n$sf/s4-allowed.md|github-token|reviewed`n"), $utf8)
@@ -203,6 +215,11 @@ try {
   # A UTF-16 text file (it has NUL bytes) is text, not binary.
   if ($wt.Hits -notcontains "$sf/s7-utf16.md:github-token") { $failures += 'plain scan: a UTF-16 file holding a secret was skipped as binary' }
   if ($st.Hits -notcontains "$sf/s7-utf16.md:github-token") { $failures += 'staged scan: a UTF-16 file holding a secret was skipped as binary' }
+  # UTF-32 (a byte order mark that starts like the UTF-16 one) is decoded as UTF-32, not as UTF-16.
+  foreach ($u in @('s8-utf32le.md', 's9-utf32be.md')) {
+    if ($wt.Hits -notcontains "$sf/${u}:github-token") { $failures += "plain scan: $u (UTF-32) holding a secret was not scanned" }
+    if ($st.Hits -notcontains "$sf/${u}:github-token") { $failures += "staged scan: $u (UTF-32) holding a secret was not scanned" }
+  }
   # Control: the plain scan reads the working tree and sees the opposite.
   if ($wt.Hits -contains "$sf/s1-secret-then-cleaned.md:github-token") { $failures += 'control: the plain scan reported the cleaned file, so the staged case proves nothing' }
   if ($wt.Hits -notcontains "$sf/s2-clean-then-secret.md:github-token") { $failures += 'control: the plain scan missed the unstaged secret, so the staged case proves nothing' }

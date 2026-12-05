@@ -102,7 +102,7 @@ $Patterns = [ordered]@{
   'jwt'                = '\beyJ[A-Za-z0-9_\-]{10,}\.eyJ[A-Za-z0-9_\-]{10,}\.'
   'bearer-token'       = '(?i)\bBearer\s+(?!\$\{|<)[A-Za-z0-9%_\-\.=~+/]{20,}'
   'azure-storage'      = 'AccountKey=[A-Za-z0-9+/=]{20,}'
-  'sas-signature'      = '(?i)\bsig=[A-Za-z0-9%+/=]{20,}'
+  'sas-signature'      = '(?i)\bsig["'']?\s*[:=]\s*["'']?[A-Za-z0-9%+/=_-]{20,}'
   'secret-assign'      = '(?i)\b(password|passwd|pwd|secret|api[_-]?key|access[_-]?key|auth[_-]?token|client[_-]?secret)\b["'']?\s*[:=]\s*["'']?[A-Za-z0-9/+_\-\.=]{16,}'
   'ip-address'         = '(?<![\d.])(?!127\.|10\.|192\.168\.|172\.(?:1[6-9]|2\d|3[01])\.|100\.(?:6[4-9]|[7-9]\d|1[01]\d|12[0-7])\.|0\.|22[4-9]\.|23\d\.|255\.|169\.254\.|192\.0\.2\.|198\.51\.100\.|203\.0\.113\.|168\.63\.129\.16(?![\d.]))(?:(?:25[0-5]|2[0-4]\d|1?\d?\d)\.){3}(?:25[0-5]|2[0-4]\d|1?\d?\d)(?!\d|\.\d)'
   'email-address'      = '\b(?!noreply@anthropic\.com\b|git@github\.com\b)[A-Za-z0-9._%+\-]+@(?!example\.(com|org)\b)[A-Za-z0-9\-]+(\.[A-Za-z0-9\-]+)*\.[A-Za-z]{2,}\b'
@@ -308,16 +308,22 @@ function Get-Plan {
   return ,@($plan.ToArray())
 }
 
-# A file with a UTF-16 byte order mark is text although it holds NUL bytes; any other NUL in the first 4 KB means binary.
-function Test-Utf16Bom([byte[]]$b, [int]$n) {
-  return ($n -ge 2 -and (($b[0] -eq 0xFF -and $b[1] -eq 0xFE) -or ($b[0] -eq 0xFE -and $b[1] -eq 0xFF)))
+# A file with a UTF-16 or UTF-32 byte order mark is text although it holds NUL bytes; any other NUL in the first 4 KB means
+# binary. UTF-32 is tested first: its little-endian mark (FF FE 00 00) starts like the UTF-16 one. Returns the mark's
+# encoding and length, or $null.
+function Get-Bom([byte[]]$b, [int]$n) {
+  if ($n -ge 4 -and $b[0] -eq 0xFF -and $b[1] -eq 0xFE -and $b[2] -eq 0 -and $b[3] -eq 0) { return @{ Enc = (New-Object Text.UTF32Encoding($false, $true)); Len = 4 } }
+  if ($n -ge 4 -and $b[0] -eq 0 -and $b[1] -eq 0 -and $b[2] -eq 0xFE -and $b[3] -eq 0xFF) { return @{ Enc = (New-Object Text.UTF32Encoding($true, $true)); Len = 4 } }
+  if ($n -ge 2 -and $b[0] -eq 0xFF -and $b[1] -eq 0xFE) { return @{ Enc = [Text.Encoding]::Unicode; Len = 2 } }
+  if ($n -ge 2 -and $b[0] -eq 0xFE -and $b[1] -eq 0xFF) { return @{ Enc = [Text.Encoding]::BigEndianUnicode; Len = 2 } }
+  return $null
 }
 
 function Test-TextFile([string]$p) {
   try {
     $fs = [IO.File]::OpenRead($p)
     try { $buf = New-Object byte[] 4096; $n = $fs.Read($buf, 0, 4096) } finally { $fs.Dispose() }
-    if (Test-Utf16Bom $buf $n) { return $true }
+    if ($null -ne (Get-Bom $buf $n)) { return $true }
     for ($i = 0; $i -lt $n; $i++) { if ($buf[$i] -eq 0) { return $false } }
     return $true
   } catch { return $false }
@@ -326,10 +332,8 @@ function Test-TextFile([string]$p) {
 # The text of a staged blob, or $null when it is binary.
 function Get-BlobText([byte[]]$b) {
   $n = [Math]::Min(4096, $b.Length)
-  if (Test-Utf16Bom $b $n) {
-    $enc = if ($b[0] -eq 0xFF) { [Text.Encoding]::Unicode } else { [Text.Encoding]::BigEndianUnicode }
-    return $enc.GetString($b, 2, $b.Length - 2)
-  }
+  $bom = Get-Bom $b $n
+  if ($null -ne $bom) { return $bom.Enc.GetString($b, $bom.Len, $b.Length - $bom.Len) }
   if ([Array]::IndexOf($b, [byte]0, 0, $n) -ge 0) { return $null }
   return $Utf8NoBom.GetString($b)
 }

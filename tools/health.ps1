@@ -52,7 +52,9 @@ $ErrorActionPreference = 'Stop'
 $PsExe = (Get-Process -Id $PID).Path   # the PowerShell that runs this file (Windows PowerShell or pwsh)
 if ($Root) {
   if (-not (Test-Path -LiteralPath $Root -PathType Container)) { Write-Host ('Root not found: {0}' -f $Root); exit 2 }
-  $repo = (Resolve-Path -LiteralPath $Root).ProviderPath.TrimEnd([char[]]'\/')
+  $repo = (Resolve-Path -LiteralPath $Root).ProviderPath
+  # A drive root such as C:\ must keep its separator: without it, C: means the current folder on that drive.
+  if ($repo.Length -gt 3 -or $repo -notmatch '^[A-Za-z]:[\\/]$') { $repo = $repo.TrimEnd([char[]]'\/') }
 }
 else { $repo = Split-Path -Parent $PSScriptRoot }
 $Sep = [IO.Path]::DirectorySeparatorChar
@@ -78,32 +80,49 @@ function Get-RepoPath([string]$rel) { return (Join-Path $repo ($rel.Replace('/',
 function Read-Utf8([string]$path) { return [IO.File]::ReadAllText($path, $utf8) }
 
 function Get-GitList([string[]]$GitArgs) {
-  # Returns the file list git prints for these arguments, or $null when git cannot list it. Names come back raw and
-  # UTF-8 decoded (-z with quotepath off): git would otherwise print a non-ASCII name quoted, and the file would be skipped.
+  # Returns Ok, Missing (git is not installed), Reason and Files. Names come back raw and UTF-8 decoded (-z with quotepath
+  # off): git would otherwise print a non-ASCII name quoted, and the file would be skipped. git is run the way `& git`
+  # runs it, so a git that exists only as git.cmd works too. A failure is reported, never turned into an empty list.
+  $r = @{ Ok = $false; Missing = $false; Reason = ''; Files = @() }
+  $git = Get-Command git -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
+  if (-not $git) { $r.Missing = $true; $r.Reason = 'git is not installed or not on PATH'; return $r }
+  $savedPref = $ErrorActionPreference
+  $savedEnc = [Console]::OutputEncoding
   try {
-    $psi = New-Object Diagnostics.ProcessStartInfo
-    $psi.FileName = 'git'
-    $psi.Arguments = (@('-C', $repo, '-c', 'core.quotepath=off') + $GitArgs + @('-z') | ForEach-Object { '"' + ([string]$_ -replace '"', '\"') + '"' }) -join ' '
-    $psi.UseShellExecute = $false
-    $psi.RedirectStandardOutput = $true
-    $psi.RedirectStandardError = $true
-    $psi.StandardOutputEncoding = $utf8
-    $psi.CreateNoWindow = $true
-    $p = [Diagnostics.Process]::Start($psi)
-    $errTask = $p.StandardError.ReadToEndAsync()
-    $text = $p.StandardOutput.ReadToEnd()
-    $p.WaitForExit()
-    [void]$errTask.Result
-    if ($p.ExitCode -eq 0 -and $text) { return @($text.Split([char]0) | Where-Object { $_ }) }
-  } catch { }
-  return $null
+    $ErrorActionPreference = 'Continue'
+    try { [Console]::OutputEncoding = $utf8 } catch { }
+    $out = & $git.Source -C $repo -c core.quotepath=off @GitArgs -z 2>&1
+    $code = $LASTEXITCODE
+    if ($code -ne 0) {
+      $err = @($out | ForEach-Object { "$_" } | Where-Object { $_ -match '\S' } | Select-Object -First 1)
+      $r.Reason = ('git {0} failed with exit code {1}{2}' -f $GitArgs[0], $code, $(if ($err.Count) { ': ' + $err[0].Trim() } else { '' }))
+      return $r
+    }
+    $text = (@($out | ForEach-Object { "$_" })) -join "`n"
+    $r.Files = @($text.Split([char]0) | Where-Object { $_ })
+    $r.Ok = $true
+  }
+  catch { $r.Reason = ('git could not be run: ' + $_.Exception.Message.Split("`n")[0]) }
+  finally {
+    $ErrorActionPreference = $savedPref
+    try { [Console]::OutputEncoding = $savedEnc } catch { }
+  }
+  return $r
 }
 
-$tracked = Get-GitList @('ls-files')
+$gitTracked = Get-GitList @('ls-files')
 # Tracked files plus untracked files that are not ignored: what the next `git add` would take.
-$candidates = Get-GitList @('ls-files', '--cached', '--others', '--exclude-standard')
+$gitCandidates = Get-GitList @('ls-files', '--cached', '--others', '--exclude-standard')
+$tracked = $null; $candidates = $null
+if ($gitTracked.Ok) { $tracked = @($gitTracked.Files) }
 # Case-sensitive, so two paths that differ only in case (two files on Linux) are both kept.
-if ($null -ne $candidates) { $candidates = @($candidates | Sort-Object -Unique -CaseSensitive) }
+if ($gitCandidates.Ok) { $candidates = @($gitCandidates.Files | Sort-Object -Unique -CaseSensitive) }
+
+# A check that needs the file list: SKIP when git is not installed, FAIL (with git's reason) when git is there but cannot list.
+function Write-NoListCheck([string]$Name, $GitResult) {
+  if ($GitResult.Missing) { Write-Check 'SKIP' $Name @($GitResult.Reason) }
+  else { Write-Check 'FAIL' $Name @($GitResult.Reason) }
+}
 
 # The layout checks (3, 6, 8, 9, 10, 11, 12) describe the public repository; another root runs them only when it has the same tooling.
 $publicLayout = Test-Path -LiteralPath (Get-RepoPath 'tools/health.ps1') -PathType Leaf
@@ -125,7 +144,7 @@ if (Test-Wanted 1) {
 
 # 2. ASCII only, no BOM, for tracked and not-yet-tracked files
 if (Test-Wanted 2) {
-  if ($null -eq $candidates) { Write-Check 'SKIP' 'Files are ASCII only with no BOM' @('git cannot list the files here') }
+  if ($null -eq $candidates) { Write-NoListCheck 'Files are ASCII only with no BOM' $gitCandidates }
   else {
     $nonAscii = @(); $boms = @(); $gone = @()
     foreach ($rel in $candidates) {
@@ -166,7 +185,7 @@ if (Test-Wanted 3) {
 
 # 4. Machine-local files are ignored and not tracked
 if (Test-Wanted 4) {
-  if ($null -eq $tracked) { Write-Check 'SKIP' 'Machine-local files are ignored and not tracked' @('git cannot list tracked files here') }
+  if ($null -eq $tracked) { Write-NoListCheck 'Machine-local files are ignored and not tracked' $gitTracked }
   else {
     $leaks = @($tracked | Where-Object { $_ -like 'tools/*.local.json' -or $_ -eq '.playbook-state.json' })
     $unignored = @()
@@ -372,7 +391,7 @@ if (Test-Wanted 11) {
 # 12. No real Windows user-profile path in a documentation file. Values are never printed, only file and line.
 if (Test-Wanted 12) {
   if (-not $publicLayout) { Write-Check 'SKIP' 'No real user-profile path in documentation' $layoutSkip }
-  elseif ($null -eq $candidates) { Write-Check 'SKIP' 'No real user-profile path in documentation' @('git cannot list the files here') }
+  elseif ($null -eq $candidates) { Write-NoListCheck 'No real user-profile path in documentation' $gitCandidates }
   else {
     $docFiles = @($candidates | Where-Object { $_ -match '\.(md|txt|json|ya?ml)$' -or $_ -like 'templates/*' })
     $profilePath = New-Object Text.RegularExpressions.Regex('(?<![A-Za-z0-9])(?:[A-Za-z]:|/mnt/[a-z]|/[a-z])[\\/]+Users[\\/]+([^\\/\s"''|*?`]+)', 'IgnoreCase')

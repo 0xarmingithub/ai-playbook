@@ -33,6 +33,8 @@ $PsExe = (Get-Process -Id $PID).Path   # the PowerShell that runs this file (Win
 $Sep = [IO.Path]::DirectorySeparatorChar
 $repo = Split-Path -Parent $PSScriptRoot
 $tmp  = Join-Path ([IO.Path]::GetTempPath()) ('playbook-health-test-' + [guid]::NewGuid().ToString('N'))
+$tmpNoGit = Join-Path ([IO.Path]::GetTempPath()) ('playbook-health-nogit-' + [guid]::NewGuid().ToString('N'))
+$tmpBin = Join-Path ([IO.Path]::GetTempPath()) ('playbook-health-bin-' + [guid]::NewGuid().ToString('N'))
 $tmpMini = Join-Path ([IO.Path]::GetTempPath()) ('playbook-health-mini-' + [guid]::NewGuid().ToString('N'))
 $utf8 = New-Object Text.UTF8Encoding($false)
 $fastChecks = '1,2,3,4,5,7,8,9,10,12'
@@ -364,8 +366,46 @@ try {
   $okNone = ($none.Code -eq 2)
   $results += @{ Name = '-Root: a missing folder exits 2'; State = $(if ($okNone) { 'PASS' } else { 'FAIL' }) }
   Write-Host ('[{0}] -Root: a folder that does not exist exits 2 (exit {1})' -f $(if ($okNone) { 'PASS' } else { 'FAIL' }), $none.Code) -ForegroundColor $(if ($okNone) { 'Green' } else { 'Red' })
+
+  # When git is installed but cannot list the files (not a repository, git error, a git that cannot be started), checks 2, 4
+  # and 12 must FAIL with the reason; a skipped check exits 0 and hides the problem. Without any git on PATH they still SKIP.
+  function Add-Verdict([string]$Name, [bool]$Ok, [string]$Detail) {
+    $script:results += @{ Name = $Name; State = $(if ($Ok) { 'PASS' } else { 'FAIL' }) }
+    Write-Host ('[{0}] {1} ({2})' -f $(if ($Ok) { 'PASS' } else { 'FAIL' }), $Name, $Detail) -ForegroundColor $(if ($Ok) { 'Green' } else { 'Red' })
+  }
+  function Invoke-HealthWithPath([string]$PathValue, [string]$Only) {
+    $oldPath = $env:PATH
+    $env:PATH = $PathValue
+    try { return (Invoke-Health $tmp $Only) } finally { $env:PATH = $oldPath }
+  }
+  New-Item -ItemType Directory -Force -Path (Join-Path $tmpNoGit 'tools') | Out-Null
+  [IO.File]::WriteAllText((Get-NativePath $tmpNoGit 'tools/manifest.json'), "{ `"roots`": { } }`n", $utf8)
+  $ng = Invoke-Health $tmp '' $tmpNoGit
+  $okNg = ($ng.Code -eq 1) -and ($ng.Text -match '\[FAIL\] Files are ASCII') -and ($ng.Text -match '\[FAIL\] Machine-local') -and ($ng.Text -match 'git ls-files') -and ($ng.Text -notmatch '\[SKIP\] (Files are ASCII|Machine-local)')
+  Add-Verdict 'git cannot list the files (not a repository): checks 2 and 4 FAIL with the reason' $okNg ('exit {0}' -f $ng.Code)
+  if (-not $okNg) { $ng.Lines | ForEach-Object { Write-Host "  $_" } }
+
+  New-Item -ItemType Directory -Force -Path $tmpBin | Out-Null
+  $sysPath = $(if ($Sep -eq '\') { Join-Path $env:SystemRoot 'System32' } else { '' })
+  $noGit = Invoke-HealthWithPath ($tmpBin + [IO.Path]::PathSeparator + $sysPath) '2'
+  $okNoGit = ($noGit.Code -eq 0) -and ($noGit.Text -match '\[SKIP\] Files are ASCII') -and ($noGit.Text -match 'not installed')
+  Add-Verdict 'no git on PATH: check 2 still says SKIP, naming why' $okNoGit ('exit {0}' -f $noGit.Code)
+  if (-not $okNoGit) { $noGit.Lines | ForEach-Object { Write-Host "  $_" } }
+
+  if ($Sep -eq '\') {
+    # A git that only exists as git.cmd: `& git` runs it, so the file list must work with it too.
+    $gitExe = (Get-Command git -CommandType Application | Select-Object -First 1).Source
+    [IO.File]::WriteAllText((Join-Path $tmpBin 'git.cmd'), ('@"' + $gitExe + '" %*' + "`r`n"), $utf8)
+    $viaCmd = Invoke-HealthWithPath ($tmpBin + ';' + $sysPath) '2'
+    $okCmd = ($viaCmd.Code -eq 0) -and ($viaCmd.Text -match '\[PASS\] Files are ASCII')
+    Add-Verdict 'a git that is only git.cmd still lists the files (check 2 passes)' $okCmd ('exit {0}' -f $viaCmd.Code)
+    if (-not $okCmd) { $viaCmd.Lines | ForEach-Object { Write-Host "  $_" } }
+  }
+  else { Write-Host 'NOTE: the git.cmd case needs Windows and was not run' }
 }
 finally {
+  Remove-Item -LiteralPath $tmpNoGit -Recurse -Force -ErrorAction SilentlyContinue
+  Remove-Item -LiteralPath $tmpBin -Recurse -Force -ErrorAction SilentlyContinue
   Remove-Item -LiteralPath $tmp -Recurse -Force -ErrorAction SilentlyContinue
   Remove-Item -LiteralPath $tmpMini -Recurse -Force -ErrorAction SilentlyContinue
 }
