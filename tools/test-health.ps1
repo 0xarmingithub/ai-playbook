@@ -127,7 +127,8 @@ $secret = 'ghp_' + ('Q' * 36)
 
 # Each case: Only = the check(s) to run; Plant makes the defect; Token must appear in a new detail line.
 # Control = the planted thing must stay allowed. NoBaseline = no baseline run (the token is unique to the stub).
-# Untracked = the planted file is left out of the git index.
+# Untracked = the planted file is left out of the git index. Gone = the file is deleted on disk but stays in the index.
+# Swap = the file is replaced on disk by a folder of the same name but stays in the index.
 $cases = @(
   @{ Name = 'invalid JSON file'; Only = '1'
      Token = 'tools/zz-plant-bad.json'
@@ -135,6 +136,9 @@ $cases = @(
   @{ Name = 'control: JSON with an empty property name (as in package-lock.json) parses'; Only = '1'; Control = $true
      Token = 'tools/zz-plant-emptykey.json'
      Plant = { Add-PlantedFile 'tools/zz-plant-emptykey.json' "{ `"packages`": { `"`": { `"name`": `"x`" } } }`n" } },
+  @{ Name = 'invalid JSON that also has an empty property name (the second parser must not pass it)'; Only = '1'
+     Token = 'tools/zz-plant-badempty.json'
+     Plant = { Add-PlantedFile 'tools/zz-plant-badempty.json' "{ `"`": { `"a`": } }`n" } },
   @{ Name = 'non-ASCII byte in a tracked file'; Only = '2'
      Token = 'non-ASCII: docs/DESIGN.md'
      Plant = { Edit-PlantedFile 'docs/DESIGN.md' { param($b) $b + [byte[]](0x63, 0x61, 0x66, 0xC3, 0xA9, 0x0A) } } },
@@ -149,6 +153,10 @@ $cases = @(
      Token = 'docs/zz-plant-gone.md'
      Gone = 'docs/zz-plant-gone.md'
      Plant = { Add-PlantedFile 'docs/zz-plant-gone.md' "will be removed`n" } },
+  @{ Name = 'path git lists that is a folder on disk, not a file'; Only = '2'
+     Token = 'listed by git but not found on disk: docs/zz-plant-swap.md'
+     Swap = 'docs/zz-plant-swap.md'
+     Plant = { Add-PlantedFile 'docs/zz-plant-swap.md' "will become a folder`n" } },
   @{ Name = 'byte order mark in a tracked file'; Only = '2'
      Token = 'BOM: docs/RESTORE.md'
      Plant = { Edit-PlantedFile 'docs/RESTORE.md' { param($b) [byte[]](0xEF, 0xBB, 0xBF) + $b } } },
@@ -262,6 +270,13 @@ try {
       Sync-Index
       # The file stays in the git index but is gone from the disk.
       if ($c.ContainsKey('Gone')) { Remove-Item -LiteralPath (Get-NativePath $tmp $c.Gone) -Force }
+      # The path stays in the git index, but a folder now stands where the file was (git does not call that deleted).
+      if ($c.ContainsKey('Swap')) {
+        $swap = Get-NativePath $tmp $c.Swap
+        Remove-Item -LiteralPath $swap -Force
+        New-Item -ItemType Directory -Path $swap | Out-Null
+        [IO.File]::WriteAllText((Join-Path $swap 'inner.txt'), "inside`n", $utf8)
+      }
       if ($c.ContainsKey('Untracked')) {
         # The file must be left out of the index, or the case does not test untracked files.
         Invoke-GitQuiet rm --cached -q -- $c.Untracked
