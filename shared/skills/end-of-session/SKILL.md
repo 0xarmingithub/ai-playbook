@@ -16,6 +16,12 @@ in the same response as the last change, not later.
 - [ ] Every "done" claim cites a test run, health check, query result or captured response.
 - [ ] Each cited check could have gone red. Say in one line what result would have failed it.
 - [ ] The change was exercised, not only written.
+- [ ] After adding N tests, the reported test count rose by N.
+- [ ] State was read back after each write. Some commands exit 0 having done nothing.
+- [ ] A query window sits inside the data's retention before an empty result means "nothing
+      happened".
+- [ ] A control check ran: ask the checker for something you know is false, and confirm it
+      says no.
 
 ## 2. Document
 
@@ -34,6 +40,9 @@ in the same response as the last change, not later.
 - [ ] Zero-length files at the repo root are checked. They are usually a truncated download,
       or a shell redirect typo (a file literally named `-`), and a prefix filter misses them:
       `Get-ChildItem <repo> -File -Force | Where-Object Length -eq 0`
+- [ ] No tracked file has a one-character name such as `-`, the usual result of a redirect typo:
+      `git ls-files | Select-String '(^|/)[^\w/]$'`
+      Remove one with `git rm -- ./-`. The `--` stops the name being read as a flag.
 - [ ] Anything you did not create this session is reported, not deleted.
 - [ ] `git status` shows only intended changes. Generated files are ignored, not committed.
 - [ ] No credential material is tracked:
@@ -48,3 +57,8 @@ A detection command that returns nothing is evidence only if it was capable of m
 
 Say what changed, what was verified and how, and what is left open or risky. End with one
 concrete next action.
+
+Keep each step's state apart from the overall outcome. Mark an unfinished item `deferred` (still
+owed) or `skipped` (not coming), never both. A phase may close with deferred items only if its
+summary names them. In a handoff note, a section with nothing to report says `none`. It does
+not disappear.

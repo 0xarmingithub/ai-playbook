@@ -17,6 +17,10 @@ with the right facts loaded, so the first action is correct and not a guess.
 List the components or areas involved. For each, name where its notes live (a notes file, an
 architecture doc, a README). Read the matching notes before non-trivial work in that area.
 
+If this session continues earlier work, open its state file or handoff note first. If the file is
+missing, or names a different target than the one you were given, stop and ask. Do not rebuild
+the state from memory.
+
 ## 2. Load real values
 
 Open the project's current-state reference for the area in scope. Read names, ids, paths and
@@ -49,6 +53,11 @@ Two traps this catches: a second checkout of the same repo may exist (branching 
 ref silently omits other work), and shared cloud context can change under a long task, so
 re-read it right before each mutating call.
 
+On a shared machine (a shared VM or test device), check for a concurrent operator before a
+destructive test. If behaviour is unexplained, treat another session as a possible cause before
+you record a theory. Two tools on one machine can keep separate default cloud contexts: set the
+account or project in the tool that will act.
+
 ## 5. Confirm the environment
 
 State which environment the session targets. Verify it with a command, not from memory.
@@ -57,6 +66,11 @@ State which environment the session targets. Verify it with a command, not from 
 
 Before any multi-step or irreversible action, give a short plan and the check you will use to
 confirm it worked. Then proceed.
+
+## Stalled commands
+
+A command with no progress for several minutes is stalled. Stop it and switch approach. Do not
+wait it out.
 
 ## Long-session drift
 
