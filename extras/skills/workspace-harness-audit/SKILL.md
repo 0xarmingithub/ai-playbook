@@ -6,12 +6,12 @@ disable-model-invocation: true
 
 Reference: `article.md` in this skill's folder explains the reasoning behind every item (claims F1 to F9, gaps R1 to R4, tiers O1 to O3, sources). Do not read it by default. Read it only when a finding is borderline, when you need to justify a recommendation, or when the user asks why a rule exists.
 
-Audit this workspace's agent harness (the files, commands and checks that help coding agents work here) and propose improvements. Work in 3 phases. Do not create, edit or delete any file until I approve the plan in phase 3.
+Audit this workspace's agent harness (the files, commands and checks that help coding agents work here) and propose improvements. Work in 3 phases. Phases 1 and 2 are strictly read-only: run no install, no build, and no command that writes a file or fetches a package. Do not create, edit or delete any file until I approve the plan in phase 3.
 
 ## Safety rules for this audit
 
 - Phase 1 and 2 are read-only.
-- You may run a test, lint or build command only if it clearly has no side effects. Never run anything that could touch real money, financial accounts, production data, deployments, emails, or external APIs. If unsure, ask me first.
+- You may run a test or lint command only if it clearly has no side effects. Never run anything that could touch real money, financial accounts, production data, deployments, emails, or external APIs. If unsure, ask me first.
 - Don't invent numbers. If you estimate something, label it as an estimate.
 
 ## Phase 1: Pick the tier

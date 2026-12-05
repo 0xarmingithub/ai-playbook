@@ -15,9 +15,9 @@ same author, forced into an adversarial stance, before the reader sees it as fin
 is the exact procedure.
 
 **Read `PROFILE.md` first:** the project's `.claude/skills/double-critique/PROFILE.md` if it exists, else `~/.claude/skills/double-critique/PROFILE.md`, else the one next to this file (when installed as a plugin, the folder holding this file is a read-only cache). It names the deliverable classes for this workspace,
-says whether the skill runs automatically, lists the repo rules a critique must check, and holds
+says whether the skill runs automatically, lists the repo rules a critique must check, names where its evidence comes from, and holds
 the worked examples. This file is identical in every workspace (it is installed from the shared
-playbook). Only `PROFILE.md` differs.
+playbook). Only `PROFILE.md` differs. The rounds add to the workspace's own tests, checks and doc rules and never replace them: run those as well.
 
 ## The two challenges (verbatim contract)
 
@@ -89,4 +89,4 @@ playbook). Only `PROFILE.md` differs.
    asserted). Rewrites may change code, not just prose  -  re-run the checks after.
 6. **Version discipline in files:** label sections `v1`, `Self-critique 1`, `v2`,
    `Self-critique 2`, `v3 FINAL (operative)`. The final chat message summarizes v3 and names
-   where the history lives. `PROFILE.md` may fix the file location and the message shape.
+   where the history lives. `PROFILE.md` may fix the file location and the message shape. Update the docs that the change makes stale on v3 FINAL only, never on v1 or v2.

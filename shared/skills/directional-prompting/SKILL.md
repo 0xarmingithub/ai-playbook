@@ -4,7 +4,7 @@ description: >
   Write or review prompts, rule files, skill descriptions, agent briefs and slash commands so a
   model can act on them: open with the outcome (goal, checkable success, stop condition), then
   state every step as a positive action. Use when authoring or auditing CLAUDE.md, AGENTS.md, a
-  SKILL.md, a sub-agent prompt, or any text an LLM will read as instructions.
+  SKILL.md, a sub-agent prompt, or any text an LLM will read as instructions. Also use on "write a prompt", "improve this prompt", "audit this system prompt" or "add success criteria".
 ---
 
 # Directional prompting
@@ -31,8 +31,10 @@ Constraints: <only true invariants: safety, required fields, hard limits>
 ```
 
 - One goal. Two goals are two prompts.
-- Success is checkable. "Valid JSON matching schema X" beats "high quality".
+- Success is checkable. "Valid JSON matching schema X" beats "high quality". Put it in the first message of the task, so the model works toward it from the start and not from a later correction.
 - A stop condition prevents a loop that keeps refining past usefulness.
+- Match the detail to the reader. A strong model does best with the outcome block and the true constraints alone. A smaller worker model (Haiku or Sonnet class) also needs the steps in order and the shape of the output.
+- An agent brief states a tool budget: the tools the agent may use, and the number of calls after which it stops and reports.
 - Reserve ALWAYS, NEVER and MUST for things that truly cannot vary. Decorating ordinary advice
   with them drains the force from the ones that matter.
 
@@ -70,6 +72,42 @@ A negation is fine when:
 4. A positive paraphrase would be vaguer than the plain ban.
 5. The prohibition carries a stated reason or a real incident: "Never send a partial PATCH to
    the billing API; it wipes every omitted field." Keep the rule and put its reason beside it.
+
+Then audit the absolute words. For each ALWAYS, NEVER and MUST, ask: is this a true invariant, one
+that holds in every case? If a case exists where breaking it is right, rewrite the line as a default
+and give the reason.
+
+## Faults to look for
+
+Use this list when you review a prompt. Do not paste it into the prompt you are fixing: a list of
+faults plants them (direction rule 4).
+
+- No outcome: steps with no goal and no success check.
+- Success left vague ("high quality", "robust").
+- No stop condition, so the work loops.
+- Two goals in one prompt.
+- Stacked negations, or ALWAYS and NEVER on ordinary advice.
+- Detail pitched at the wrong reader: a bare outcome for a small model, a long script for a strong one.
+- An agent brief with no tool budget.
+
+## Worked example
+
+Before:
+
+```
+Review this code. Don't be vague. Never suggest changes you are unsure about. Don't write too much.
+```
+
+After:
+
+```
+Goal: list the defects in the diff at <path> that would fail in production.
+Success means:
+  - each finding names a file and a line
+  - each finding states how it fails and gives a one-line fix
+Stop when: every changed file has been read. Report at most 10 findings, worst first.
+Constraints: report only findings you verified in the code.
+```
 
 ## Final read
 
