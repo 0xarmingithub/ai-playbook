@@ -54,3 +54,5 @@ jobs:
           if ($code -eq 0) { throw 'control failed: health.ps1 exited 0 with a non-ASCII file planted' }
           if ($out -notmatch 'non-ASCII: docs/zz-ci-control\.md') { throw 'control failed: health.ps1 did not name the planted file' }
           Write-Host 'control ok: health.ps1 failed on the planted file and named it'
+          # The step wrapper ends with `exit $LASTEXITCODE`, which still holds the failure of the inner health.ps1 run.
+          exit 0

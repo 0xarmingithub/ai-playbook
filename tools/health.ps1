@@ -10,7 +10,8 @@
 
   Checks:
     1. Every JSON file under tools/ and templates/ parses (an invalid escape here once broke status).
-    2. Every file git tracks or would add (untracked and not ignored) is ASCII-only with no byte order mark.
+    2. Every file git tracks or would add (untracked and not ignored) is ASCII-only with no byte order mark, and every
+       path git lists exists on disk (a listed-but-missing path is a FAIL, not a skip).
     3. The required documents and tools are present.
     4. Machine-local files are git-ignored and not tracked.
     5. The sensitive-data scan is clean on this repository.
@@ -22,8 +23,9 @@
        states no such count FAILS: rewording it must not switch the check off.
    10. tools/check-templates.ps1 works: it finds markers in templates/ and none in a clean file.
    11. tools/test-engine.ps1, when present, exits 0.
-   12. No documentation file holds a real Windows user-profile path (drive, Users, a name). A placeholder such as
-       <name>, %USERPROFILE% or $env:USERPROFILE is fine.
+   12. No documentation file holds a real Windows user-profile path (drive, Users, a name; also the Git Bash form
+       /c/Users/<name> and the WSL form /mnt/c/Users/<name>). A placeholder such as <name>, %USERPROFILE% or
+       $env:USERPROFILE is fine.
 
 .PARAMETER Root
   Check another repository instead of the one this script lives in. Checks 1, 2, 4, 5 and 7 apply to any repository
@@ -76,10 +78,23 @@ function Get-RepoPath([string]$rel) { return (Join-Path $repo ($rel.Replace('/',
 function Read-Utf8([string]$path) { return [IO.File]::ReadAllText($path, $utf8) }
 
 function Get-GitList([string[]]$GitArgs) {
-  # Returns the file list git prints for these arguments, or $null when git cannot list it.
+  # Returns the file list git prints for these arguments, or $null when git cannot list it. Names come back raw and
+  # UTF-8 decoded (-z with quotepath off): git would otherwise print a non-ASCII name quoted, and the file would be skipped.
   try {
-    $listed = & git -C $repo @GitArgs 2>$null
-    if ($LASTEXITCODE -eq 0 -and $listed) { return @($listed) }
+    $psi = New-Object Diagnostics.ProcessStartInfo
+    $psi.FileName = 'git'
+    $psi.Arguments = (@('-C', $repo, '-c', 'core.quotepath=off') + $GitArgs + @('-z') | ForEach-Object { '"' + ([string]$_ -replace '"', '\"') + '"' }) -join ' '
+    $psi.UseShellExecute = $false
+    $psi.RedirectStandardOutput = $true
+    $psi.RedirectStandardError = $true
+    $psi.StandardOutputEncoding = $utf8
+    $psi.CreateNoWindow = $true
+    $p = [Diagnostics.Process]::Start($psi)
+    $errTask = $p.StandardError.ReadToEndAsync()
+    $text = $p.StandardOutput.ReadToEnd()
+    $p.WaitForExit()
+    [void]$errTask.Result
+    if ($p.ExitCode -eq 0 -and $text) { return @($text.Split([char]0) | Where-Object { $_ }) }
   } catch { }
   return $null
 }
@@ -87,7 +102,8 @@ function Get-GitList([string[]]$GitArgs) {
 $tracked = Get-GitList @('ls-files')
 # Tracked files plus untracked files that are not ignored: what the next `git add` would take.
 $candidates = Get-GitList @('ls-files', '--cached', '--others', '--exclude-standard')
-if ($null -ne $candidates) { $candidates = @($candidates | Sort-Object -Unique) }
+# Case-sensitive, so two paths that differ only in case (two files on Linux) are both kept.
+if ($null -ne $candidates) { $candidates = @($candidates | Sort-Object -Unique -CaseSensitive) }
 
 # The layout checks (3, 6, 8, 9, 10, 11, 12) describe the public repository; another root runs them only when it has the same tooling.
 $publicLayout = Test-Path -LiteralPath (Get-RepoPath 'tools/health.ps1') -PathType Leaf
@@ -111,10 +127,10 @@ if (Test-Wanted 1) {
 if (Test-Wanted 2) {
   if ($null -eq $candidates) { Write-Check 'SKIP' 'Files are ASCII only with no BOM' @('git cannot list the files here') }
   else {
-    $nonAscii = @(); $boms = @()
+    $nonAscii = @(); $boms = @(); $gone = @()
     foreach ($rel in $candidates) {
       $path = Get-RepoPath $rel
-      if (-not (Test-Path -LiteralPath $path -PathType Leaf)) { continue }
+      if (-not (Test-Path -LiteralPath $path -PathType Leaf)) { $gone += $rel; continue }
       $bytes = [IO.File]::ReadAllBytes($path)
       if ($bytes.Length -ge 3 -and $bytes[0] -eq 0xEF -and $bytes[1] -eq 0xBB -and $bytes[2] -eq 0xBF) { $boms += $rel }
       $n = 0; $line = 1; $firstLine = 0
@@ -124,7 +140,7 @@ if (Test-Wanted 2) {
       }
       if ($n -gt 0) { $nonAscii += ('{0} ({1} non-ASCII bytes, first on line {2})' -f $rel, $n, $firstLine) }
     }
-    $detail = @($nonAscii | ForEach-Object { 'non-ASCII: ' + $_ }) + @($boms | ForEach-Object { 'BOM: ' + $_ })
+    $detail = @($nonAscii | ForEach-Object { 'non-ASCII: ' + $_ }) + @($boms | ForEach-Object { 'BOM: ' + $_ }) + @($gone | ForEach-Object { 'listed by git but not found on disk: ' + $_ })
     Write-Check ($(if ($detail.Count) { 'FAIL' } else { 'PASS' })) ('Files are ASCII only with no BOM ({0} files)' -f $candidates.Count) $detail
   }
 }
@@ -359,12 +375,12 @@ if (Test-Wanted 12) {
   elseif ($null -eq $candidates) { Write-Check 'SKIP' 'No real user-profile path in documentation' @('git cannot list the files here') }
   else {
     $docFiles = @($candidates | Where-Object { $_ -match '\.(md|txt|json|ya?ml)$' -or $_ -like 'templates/*' })
-    $profilePath = New-Object Text.RegularExpressions.Regex('(?<![A-Za-z0-9])[A-Za-z]:[\\/]+Users[\\/]+([^\\/\s"''|*?`]+)', 'IgnoreCase')
+    $profilePath = New-Object Text.RegularExpressions.Regex('(?<![A-Za-z0-9])(?:[A-Za-z]:|/mnt/[a-z]|/[a-z])[\\/]+Users[\\/]+([^\\/\s"''|*?`]+)', 'IgnoreCase')
     $placeholder = '^(<.*|%.*|\$.*|\{.*|you|yourname|your-name|username|user|name|me|example)$'
     $realPaths = @()
     foreach ($rel in $docFiles) {
       $path = Get-RepoPath $rel
-      if (-not (Test-Path -LiteralPath $path -PathType Leaf)) { continue }
+      if (-not (Test-Path -LiteralPath $path -PathType Leaf)) { $realPaths += ('listed by git but not found on disk: ' + $rel); continue }
       $n = 0
       foreach ($line in [IO.File]::ReadLines($path)) {
         $n++

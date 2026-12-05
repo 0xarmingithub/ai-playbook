@@ -89,7 +89,8 @@ $GlobalExclude = @('__pycache__', '.pytest_cache', '*.pyc', 'desktop.ini', 'Thum
   'settings.local.json.*', '.env', '.env.*', '*.pem', '*.key', '*.ppk', '.credentials.json', 'scheduled_tasks.lock',
   '.git', 'node_modules')
 
-# Reported as file:line:name, never with the value.
+# Reported as file:line:name, never with the value. This file is scanned like any other, so write each pattern so that its
+# own source text does not match it (escape dots, put wildcards inside character classes); test-scan.ps1 fails if it does.
 $Patterns = [ordered]@{
   'private-key'        = '-----BEGIN [A-Z ]*PRIVATE KEY-----'
   'github-token'       = '\b(ghp|gho|ghu|ghs|ghr)_[A-Za-z0-9]{30,}\b|github_pat_[A-Za-z0-9_]{30,}'
@@ -101,7 +102,7 @@ $Patterns = [ordered]@{
   'jwt'                = '\beyJ[A-Za-z0-9_\-]{10,}\.eyJ[A-Za-z0-9_\-]{10,}\.'
   'bearer-token'       = '(?i)\bBearer\s+(?!\$\{|<)[A-Za-z0-9%_\-\.=~+/]{20,}'
   'azure-storage'      = 'AccountKey=[A-Za-z0-9+/=]{20,}'
-  'sas-signature'      = '[?&]sig=[A-Za-z0-9%]{20,}'
+  'sas-signature'      = '(?i)\bsig=[A-Za-z0-9%+/=]{20,}'
   'secret-assign'      = '(?i)\b(password|passwd|pwd|secret|api[_-]?key|access[_-]?key|auth[_-]?token|client[_-]?secret)\b["'']?\s*[:=]\s*["'']?[A-Za-z0-9/+_\-\.=]{16,}'
   'ip-address'         = '(?<![\d.])(?!127\.|10\.|192\.168\.|172\.(?:1[6-9]|2\d|3[01])\.|100\.(?:6[4-9]|[7-9]\d|1[01]\d|12[0-7])\.|0\.|22[4-9]\.|23\d\.|255\.|169\.254\.|192\.0\.2\.|198\.51\.100\.|203\.0\.113\.|168\.63\.129\.16(?![\d.]))(?:(?:25[0-5]|2[0-4]\d|1?\d?\d)\.){3}(?:25[0-5]|2[0-4]\d|1?\d?\d)(?!\d|\.\d)'
   'email-address'      = '\b(?!noreply@anthropic\.com\b|git@github\.com\b)[A-Za-z0-9._%+\-]+@(?!example\.(com|org)\b)[A-Za-z0-9\-]+(\.[A-Za-z0-9\-]+)*\.[A-Za-z]{2,}\b'
@@ -307,13 +308,30 @@ function Get-Plan {
   return ,@($plan.ToArray())
 }
 
+# A file with a UTF-16 byte order mark is text although it holds NUL bytes; any other NUL in the first 4 KB means binary.
+function Test-Utf16Bom([byte[]]$b, [int]$n) {
+  return ($n -ge 2 -and (($b[0] -eq 0xFF -and $b[1] -eq 0xFE) -or ($b[0] -eq 0xFE -and $b[1] -eq 0xFF)))
+}
+
 function Test-TextFile([string]$p) {
   try {
     $fs = [IO.File]::OpenRead($p)
     try { $buf = New-Object byte[] 4096; $n = $fs.Read($buf, 0, 4096) } finally { $fs.Dispose() }
+    if (Test-Utf16Bom $buf $n) { return $true }
     for ($i = 0; $i -lt $n; $i++) { if ($buf[$i] -eq 0) { return $false } }
     return $true
   } catch { return $false }
+}
+
+# The text of a staged blob, or $null when it is binary.
+function Get-BlobText([byte[]]$b) {
+  $n = [Math]::Min(4096, $b.Length)
+  if (Test-Utf16Bom $b $n) {
+    $enc = if ($b[0] -eq 0xFF) { [Text.Encoding]::Unicode } else { [Text.Encoding]::BigEndianUnicode }
+    return $enc.GetString($b, 2, $b.Length - 2)
+  }
+  if ([Array]::IndexOf($b, [byte]0, 0, $n) -ge 0) { return $null }
+  return $Utf8NoBom.GetString($b)
 }
 
 # One entry per line: <repo path>|<pattern name>, optionally followed by |<reason>. The reason is free text and may itself
@@ -376,20 +394,22 @@ function Get-GitBytes([string[]]$GitArgs) {
 # the file is still seen, and an unstaged edit cannot block or hide a commit. Returns the exit code.
 function Invoke-StagedScan {
   $allow = Read-Allow
-  $list = Get-GitBytes @('diff', '--cached', '--name-only', '--diff-filter=ACMR', '--ignore-submodules=all', '-z')
+  $list = Get-GitBytes @('diff', '--cached', '--name-only', '--diff-filter=ACMRT', '--ignore-submodules=all', '-z')
   if ($list.Code -ne 0) { Write-Host 'SCAN FAILED: git could not list the staged files, so nothing was checked.' -ForegroundColor Red; return 1 }
   $names = @($Utf8NoBom.GetString($list.Bytes).Split([char]0) | Where-Object { $_ })
   $root = $RepoRoot.TrimEnd('\', '/') + $Sep
-  $skip = @($PSCommandPath, $AllowPath) | ForEach-Object { $_.Substring($root.Length).Replace('\', '/') }
+  $allowLabel = $AllowPath.Substring($root.Length).Replace('\', '/')
   $all = @(); $unread = @(); $checked = 0
   foreach ($rel in $names) {
-    if ($skip -contains $rel -or (Split-Path $rel -Leaf) -eq '.playbook-state.json') { continue }
+    if ((Split-Path $rel -Leaf) -eq '.playbook-state.json') { continue }
     $blob = Get-GitBytes @('show', (':' + $rel))
     if ($blob.Code -ne 0) { $unread += $rel; continue }
     $checked++
-    $n = [Math]::Min(4096, $blob.Bytes.Length)
-    if ([Array]::IndexOf($blob.Bytes, [byte]0, 0, $n) -ge 0) { continue }
-    $all += Get-LineHits ($Utf8NoBom.GetString($blob.Bytes) -split '\r?\n') $rel $allow
+    $text = Get-BlobText $blob.Bytes
+    if ($null -eq $text) { continue }
+    # The allow file is scanned with no entry applied, so a value pasted into a reason cannot approve itself.
+    $use = if ($rel -eq $allowLabel) { @{} } else { $allow }
+    $all += Get-LineHits ($text -split '\r?\n') $rel $use
   }
   if ($unread.Count) {
     Write-Host ('SCAN FAILED: could not read the staged content of {0} file(s); a file that cannot be read is not clean.' -f $unread.Count) -ForegroundColor Red
@@ -410,15 +430,21 @@ function Invoke-Scan {
   $root = $RepoRoot.TrimEnd('\', '/') + $Sep
   # Scan what git would commit (tracked, staged or untracked-but-not-ignored). Fall back to the folder if git is absent.
   $files = $null
+  # -z with quotepath off: git then prints every name raw (UTF-8), where it would otherwise quote a non-ASCII name.
   try {
-    $listed = & git -C $RepoRoot ls-files -co --exclude-standard 2>$null
-    if ($LASTEXITCODE -eq 0 -and $listed) { $files = @($listed | ForEach-Object { Join-Path $RepoRoot ($_.Replace('/', $Sep)) } | Where-Object { Test-Path -LiteralPath $_ -PathType Leaf }) }
+    $ls = Get-GitBytes @('-c', 'core.quotepath=off', 'ls-files', '-co', '--exclude-standard', '-z')
+    if ($ls.Code -eq 0 -and $ls.Bytes.Length) {
+      $listed = @($Utf8NoBom.GetString($ls.Bytes).Split([char]0) | Where-Object { $_ })
+      $files = @($listed | ForEach-Object { Join-Path $RepoRoot ($_.Replace('/', $Sep)) } | Where-Object { Test-Path -LiteralPath $_ -PathType Leaf })
+    }
   } catch { $files = $null }
   if (-not $files) { $files = @(Get-ChildItem -LiteralPath $RepoRoot -Recurse -File -Force | Where-Object { $_.FullName -notmatch '[\\/]\.git[\\/]' } | ForEach-Object { $_.FullName }) }
   foreach ($f in $files) {
-    if ((Split-Path $f -Leaf) -eq '.playbook-state.json' -or $f -eq $PSCommandPath -or $f -eq $AllowPath) { continue }
+    if ((Split-Path $f -Leaf) -eq '.playbook-state.json') { continue }
     $label = $f.Substring($root.Length).Replace('\', '/')
-    $all += Find-Hits $f $label $allow
+    # The allow file is scanned with no entry applied, so a value pasted into a reason cannot approve itself.
+    $use = if ($f -eq $AllowPath) { @{} } else { $allow }
+    $all += Find-Hits $f $label $use
   }
   if ($all.Count) {
     Write-Host "SCAN FAILED: $($all.Count) hit(s). Values are not printed. Fix the file, or add 'repo path|pattern|reason' to tools/scan-allow.txt after reviewing it." -ForegroundColor Red

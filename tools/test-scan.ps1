@@ -48,6 +48,13 @@ $cases = @(
   @{ File = 'p16-sas.md';         Text = ('https://store.blob.core.windows.net/c/b?sv=2023-01-03&si' + 'g=' + ('A1b2' * 6) + '%3D'); Expect = 'sas-signature' },
   @{ File = 'p17-ip-below-multicast.md'; Text = ('host ' + '223.1' + '.2.3');                          Expect = 'ip-address' },
   @{ File = 'p18-ip-reserved.md'; Text = ('host ' + '240.1' + '.2.3');                                 Expect = 'ip-address' },
+  @{ File = 'p19-sas-raw.md';     Text = ('https://store.blob.core.windows.net/c/b?sv=2023-01-03&si' + 'g=' + ('Ab1/' * 6) + '+x=='); Expect = 'sas-signature' },
+  @{ File = 'p20-sas-semicolon.md'; Text = ('BlobEndpoint=https://s.example.net;si' + 'g=' + ('B2c3' * 6));  Expect = 'sas-signature' },
+  @{ File = 'p21-sas-line-start.md'; Text = ('si' + 'g=' + ('C3d4' * 6));                                 Expect = 'sas-signature' },
+  @{ File = 'p22-utf16-le.md';    Text = ('token ' + $tok); Enc = 'utf16le';                           Expect = 'github-token' },
+  @{ File = 'p23-utf16-be.md';    Text = ('token ' + $tok); Enc = 'utf16be';                           Expect = 'github-token' },
+  @{ File = 'n12-design-word.md'; Text = ('des' + 'ign' + '=' + ('A' * 24));                           Expect = '' },
+  @{ File = 'n13-binary-skipped.md'; Raw = $true;                                                      Expect = '' },
   @{ File = 'n1-version.md';      Text = 'Version 1.2.3.4 released';                                    Expect = '' },
   @{ File = 'n2-wire-server.md';  Text = 'wireserver 168.63.129.16 agent';                             Expect = '' },
   @{ File = 'n3-doc-range.md';    Text = 'example address 203.0.113.5';                                Expect = '' },
@@ -80,9 +87,23 @@ try {
   $folder = 'mutation-probe'
   New-Item -ItemType Directory -Path (Join-Path $tmp $folder) | Out-Null
   foreach ($c in $cases) {
-    [IO.File]::WriteAllText((Join-Path $tmp (Join-Path $folder $c.File)), ($c.Text + "`n"), (New-Object Text.UTF8Encoding($false)))
+    $path = Join-Path $tmp (Join-Path $folder $c.File)
+    if ($c.ContainsKey('Raw')) {
+      # A file with a NUL and no byte order mark is binary: the secret inside it is deliberately not reported.
+      [IO.File]::WriteAllBytes($path, [byte[]](0x78, 0x00) + (New-Object Text.UTF8Encoding($false)).GetBytes('token ' + $tok + "`n"))
+      continue
+    }
+    $enc = switch ($(if ($c.ContainsKey('Enc')) { $c.Enc } else { '' })) {
+      'utf16le' { New-Object Text.UnicodeEncoding($false, $true) }
+      'utf16be' { New-Object Text.UnicodeEncoding($true, $true) }
+      default { New-Object Text.UTF8Encoding($false) }
+    }
+    [IO.File]::WriteAllText($path, ($c.Text + "`n"), $enc)
   }
   $allowLines = @($cases | Where-Object { $_.ContainsKey('Allow') } | ForEach-Object { $_.Allow })
+  # The allow file is scanned like any other file, with no allow entry applied to it, so a pasted value in a reason is caught.
+  $allowLines += ('mutation-probe/zz-reason|github-token|reason holding ' + $tok)
+  $allowLines += 'tools/scan-allow.txt|github-token|tries to allow itself'
   [IO.File]::AppendAllText((Join-Path $tmp 'tools/scan-allow.txt'), ("`n" + ($allowLines -join "`n") + "`n"), (New-Object Text.UTF8Encoding($false)))
 
   # Every rule named in the engine must have a planted case, so a new rule cannot ship untested.
@@ -105,8 +126,11 @@ try {
     $hits[$label] += $m.Groups[3].Value
   }
 
-  # A planted file passes when its expected rule is reported. A clean file passes only when nothing is reported.
   $failures = @()
+  if ($hits.ContainsKey('tools/playbook.ps1')) { $failures += ('the engine trips its own rules: [{0}]' -f ($hits['tools/playbook.ps1'] -join ', ')) }
+  if (-not ($hits.ContainsKey('tools/scan-allow.txt') -and ($hits['tools/scan-allow.txt'] -contains 'github-token'))) { $failures += 'a value pasted into a scan-allow.txt reason was not reported (the allow file must be scanned with no entry applied)' }
+
+  # A planted file passes when its expected rule is reported. A clean file passes only when nothing is reported.
   foreach ($c in $cases) {
     $label = "$folder/$($c.File)"
     $got = @(if ($hits.ContainsKey($label)) { $hits[$label] } else { @() })
@@ -140,8 +164,24 @@ try {
   $r = Get-ScanRun @('-Staged')
   if (($r.Code -ne 0) -or ($r.Out -notmatch '0 staged file')) { $failures += ('staged scan with nothing staged: expected exit 0 and "0 staged file", got exit {0}' -f $r.Code) }
 
+  # Type change: a symlink entry in HEAD replaced by a regular file that holds a secret (git status T). The entry is
+  # made with update-index, so no symlink privilege is needed.
+  $blob = ('target.txt' | & git -C $tmp hash-object -w --stdin 2>$null)
+  Invoke-GitQuiet update-index --add --cacheinfo "120000,$blob,$sf/t1-link"
+  Invoke-GitQuiet -c user.name=probe -c user.email=probe-at-invalid -c commit.gpgsign=false commit -q -m probe
+  Set-Probe 't1-link' ('token ' + $tok)
+  Invoke-GitQuiet add -- "$sf/t1-link"
+  $status = @(& git -C $tmp diff --cached --name-status 2>$null)
+  if (-not ($status -match '^T\s')) { $failures += ('test setup: expected a type change (T) in the index, got [{0}]' -f ($status -join '; ')) }
+  $t = Get-ScanRun @('-Staged')
+  if ($t.Hits -notcontains "$sf/t1-link:github-token") { $failures += 'staged scan: a type change (symlink replaced by a file holding a secret) was not scanned' }
+  Invoke-GitQuiet reset -q
+
   Set-Probe 's1-secret-then-cleaned.md' ('token ' + $tok)
   Set-Probe 's2-clean-then-secret.md' 'nothing here'
+  $s6 = 's6-caf' + [char]0xE9 + '.md'
+  Set-Probe $s6 ('token ' + $tok)
+  [IO.File]::WriteAllText((Join-Path $tmp "$sf/s7-utf16.md"), ('token ' + $tok + "`n"), (New-Object Text.UnicodeEncoding($false, $true)))
   Set-Probe 's3-secret-then-deleted.md' ('token ' + $tok)
   Set-Probe 's4-allowed.md' ('token ' + $tok)
   [IO.File]::AppendAllText((Join-Path $tmp 'tools/scan-allow.txt'), ("`n$sf/s4-allowed.md|github-token|reviewed`n"), $utf8)
@@ -157,6 +197,12 @@ try {
   if ($st.Hits -notcontains "$sf/s3-secret-then-deleted.md:github-token") { $failures += 'staged scan: a secret staged and then deleted from the tree was not reported' }
   if ($st.Hits -contains "$sf/s2-clean-then-secret.md:github-token") { $failures += 'staged scan: an unstaged edit was reported, so it read the working tree' }
   if ($st.Hits -contains "$sf/s4-allowed.md:github-token") { $failures += 'staged scan: an allow-listed staged value was reported' }
+  # A file name with a non-ASCII letter is listed by git in quoted form unless told otherwise; both scans must still read it.
+  if (@($wt.Hits | Where-Object { $_ -like "$sf/s6-caf*:github-token" }).Count -eq 0) { $failures += 'plain scan: a file with a non-ASCII name holding a secret was not scanned' }
+  if (@($st.Hits | Where-Object { $_ -like "$sf/s6-caf*:github-token" }).Count -eq 0) { $failures += 'staged scan: a file with a non-ASCII name holding a secret was not scanned' }
+  # A UTF-16 text file (it has NUL bytes) is text, not binary.
+  if ($wt.Hits -notcontains "$sf/s7-utf16.md:github-token") { $failures += 'plain scan: a UTF-16 file holding a secret was skipped as binary' }
+  if ($st.Hits -notcontains "$sf/s7-utf16.md:github-token") { $failures += 'staged scan: a UTF-16 file holding a secret was skipped as binary' }
   # Control: the plain scan reads the working tree and sees the opposite.
   if ($wt.Hits -contains "$sf/s1-secret-then-cleaned.md:github-token") { $failures += 'control: the plain scan reported the cleaned file, so the staged case proves nothing' }
   if ($wt.Hits -notcontains "$sf/s2-clean-then-secret.md:github-token") { $failures += 'control: the plain scan missed the unstaged secret, so the staged case proves nothing' }
@@ -182,6 +228,15 @@ try {
     if ($cleanCode -ne 0) { $failures += ('hook run: the clean staged file did not pass the hook (exit {0})' -f $cleanCode) }
   }
   else { Write-Host 'NOTE: sh is not on PATH, so the hook script itself was not run (its text was checked)' }
+
+  # The engine file is scanned too, in both modes: a value added to it is reported.
+  [IO.File]::AppendAllText((Join-Path $tmp 'tools/playbook.ps1'), ("`n# probe " + $tok + "`n"), $utf8)
+  Invoke-GitQuiet reset -q
+  Invoke-GitQuiet add -- 'tools/playbook.ps1'
+  $e1 = Get-ScanRun @()
+  $e2 = Get-ScanRun @('-Staged')
+  if (@($e1.Hits | Where-Object { $_ -like 'tools/playbook.ps1:github-token' }).Count -eq 0) { $failures += 'plain scan: a value added to the engine file was not reported' }
+  if (@($e2.Hits | Where-Object { $_ -like 'tools/playbook.ps1:github-token' }).Count -eq 0) { $failures += 'staged scan: a value added to the engine file was not reported' }
 
   if ($failures.Count) {
     Write-Host ('FAIL: {0} of {1} planted cases did not match' -f $failures.Count, $cases.Count) -ForegroundColor Red

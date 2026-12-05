@@ -137,6 +137,13 @@ $cases = @(
      Token = 'non-ASCII: docs/zz-plant-untracked.md'
      Untracked = 'docs/zz-plant-untracked.md'
      Plant = { Add-PlantedFile 'docs/zz-plant-untracked.md' ("caf" + [char]0xE9 + "`n") } },
+  @{ Name = 'non-ASCII byte in a file whose name has a non-ASCII letter'; Only = '2'
+     Token = 'non-ASCII: docs/zz-plant-caf'
+     Plant = { Add-PlantedFile ('docs/zz-plant-caf' + [char]0xE9 + '.md') ('caf' + [char]0xE9 + "`n") } },
+  @{ Name = 'file git lists but that is missing on disk'; Only = '2'
+     Token = 'listed by git but not found on disk: docs/zz-plant-gone.md'
+     Gone = 'docs/zz-plant-gone.md'
+     Plant = { Add-PlantedFile 'docs/zz-plant-gone.md' "will be removed`n" } },
   @{ Name = 'byte order mark in a tracked file'; Only = '2'
      Token = 'BOM: docs/RESTORE.md'
      Plant = { Edit-PlantedFile 'docs/RESTORE.md' { param($b) [byte[]](0xEF, 0xBB, 0xBF) + $b } } },
@@ -197,9 +204,18 @@ $cases = @(
   @{ Name = 'real user-profile path in a documentation file'; Only = '12'
      Token = 'user-profile path: docs/zz-plant-path.md:1'
      Plant = { Add-PlantedFile 'docs/zz-plant-path.md' ('see C:\' + 'Users\jane\notes' + "`n") } },
+  @{ Name = 'real user-profile path, Git Bash form'; Only = '12'
+     Token = 'user-profile path: docs/zz-plant-gitbash.md:1'
+     Plant = { Add-PlantedFile 'docs/zz-plant-gitbash.md' ('see /c/' + 'Users/jane/notes' + "`n") } },
+  @{ Name = 'real user-profile path, WSL form'; Only = '12'
+     Token = 'user-profile path: docs/zz-plant-wsl.md:1'
+     Plant = { Add-PlantedFile 'docs/zz-plant-wsl.md' ('see /mnt/c/' + 'Users/jane/notes' + "`n") } },
+  @{ Name = 'real user-profile path in a file whose name has a non-ASCII letter'; Only = '12'
+     Token = 'user-profile path: docs/zz-plant-pth'
+     Plant = { Add-PlantedFile ('docs/zz-plant-pth' + [char]0xE9 + '.md') ('see C:\' + 'Users\jane\notes' + "`n") } },
   @{ Name = 'control: placeholder user-profile paths stay allowed'; Only = '12'; Control = $true
      Token = 'docs/zz-plant-ok.md'
-     Plant = { Add-PlantedFile 'docs/zz-plant-ok.md' ('see C:\' + 'Users\<name>\notes and %USERPROFILE%\x and C:/' + 'Users/you/y' + "`n") } }
+     Plant = { Add-PlantedFile 'docs/zz-plant-ok.md' ('see C:\' + 'Users\<name>\notes and %USERPROFILE%\x and C:/' + 'Users/you/y and /mnt/c/' + 'Users/<name>/z and /c/' + 'Users/you/w and /home/me/q' + "`n") } }
 )
 
 $results = @()
@@ -239,6 +255,8 @@ try {
     try {
       & $c.Plant
       Sync-Index
+      # The file stays in the git index but is gone from the disk.
+      if ($c.ContainsKey('Gone')) { Remove-Item -LiteralPath (Get-NativePath $tmp $c.Gone) -Force }
       if ($c.ContainsKey('Untracked')) {
         # The file must be left out of the index, or the case does not test untracked files.
         Invoke-GitQuiet rm --cached -q -- $c.Untracked
@@ -271,6 +289,49 @@ try {
     $results += @{ Name = $c.Name; State = $state }
     Write-Host ('[{0}] check {1}: {2} ({3})' -f $state, $c.Only, $c.Name, $why) -ForegroundColor $(if ($state -eq 'PASS') { 'Green' } else { 'Red' })
   }
+
+  # Two paths that differ only in case are two files on Linux; the file list must keep both. The second path is put in the
+  # index only (on Windows one file on disk answers to both names), so the count of files checked must grow by two.
+  $countOf = { param($r) if ($r.Text -match 'ASCII only with no BOM \((\d+) files\)') { [int]$Matches[1] } else { -1 } }
+  $count0 = & $countOf (Invoke-Health $tmp '2')
+  $okCase = $false; $count1 = -1
+  try {
+    $blobId = ("same" | & git -C $tmp hash-object -w --stdin 2>$null)
+    Add-PlantedFile 'docs/zz-Case.md' "same`n"
+    if ($Sep -eq '/') { Add-PlantedFile 'docs/zz-case.md' "same`n" }
+    Sync-Index
+    if ($Sep -ne '/') { Invoke-GitQuiet -c core.ignorecase=false update-index --add --cacheinfo "100644,$blobId,docs/zz-case.md" }
+    $count1 = & $countOf (Invoke-Health $tmp '2')
+    $okCase = ($count0 -gt 0) -and ($count1 -eq ($count0 + 2))
+  }
+  finally { Invoke-GitQuiet rm --cached -q --ignore-unmatch -- 'docs/zz-case.md'; Reset-Plants }
+  $results += @{ Name = 'file list keeps paths that differ only in case'; State = $(if ($okCase) { 'PASS' } else { 'FAIL' }) }
+  Write-Host ('[{0}] file list keeps paths that differ only in case ({1} files before, {2} with the pair planted)' -f $(if ($okCase) { 'PASS' } else { 'FAIL' }), $count0, $count1) -ForegroundColor $(if ($okCase) { 'Green' } else { 'Red' })
+
+  # The CI control step, run the way GitHub runs a pwsh step: the script is dot-sourced and then exits with the last native
+  # exit code. The step must pass when the control works, and must fail when the control does not.
+  $ymlLines = @(Get-Content -LiteralPath (Get-NativePath $tmp '.github/workflows/health.yml'))
+  $at = -1; for ($i = 0; $i -lt $ymlLines.Count; $i++) { if ($ymlLines[$i] -match '^\s*- name: Control') { $at = $i; break } }
+  $run = -1; if ($at -ge 0) { for ($i = $at; $i -lt $ymlLines.Count; $i++) { if ($ymlLines[$i] -match '^\s*run: \|\s*$') { $run = $i; break } } }
+  $stepOk = $false; $stepWhy = 'control step not found in health.yml'
+  if ($run -ge 0) {
+    $body = @(); for ($i = $run + 1; $i -lt $ymlLines.Count -and ($ymlLines[$i] -match '^ {10}' -or $ymlLines[$i].Trim() -eq ''); $i++) { $body += ($ymlLines[$i] -replace '^ {10}', '') }
+    $runStep = {
+      param([string]$StepText)
+      $f = Join-Path ([IO.Path]::GetTempPath()) ('playbook-ci-step-' + [guid]::NewGuid().ToString('N') + '.ps1')
+      [IO.File]::WriteAllText($f, ("`$ErrorActionPreference = 'stop'`n" + $StepText + "`nif ((Test-Path -LiteralPath variable:\LASTEXITCODE)) { exit `$LASTEXITCODE }`n"), $utf8)
+      Push-Location $tmp
+      try { $ErrorActionPreference = 'Continue'; & $PsExe -NoProfile -Command ". '$f'" 2>&1 | Out-Null; return $LASTEXITCODE }
+      finally { Pop-Location; Remove-Item -LiteralPath $f -Force -ErrorAction SilentlyContinue }
+    }
+    $stepText = $body -join "`n"
+    $goodCode = & $runStep $stepText
+    $brokenCode = & $runStep ($stepText.Replace('-Only 2', '-Only 3'))
+    $stepOk = ($goodCode -eq 0) -and ($brokenCode -ne 0)
+    $stepWhy = ('a working control exits {0} (want 0), a control that cannot fail exits {1} (want non-zero)' -f $goodCode, $brokenCode)
+  }
+  $results += @{ Name = 'CI control step passes when it works and fails when it cannot fail'; State = $(if ($stepOk) { 'PASS' } else { 'FAIL' }) }
+  Write-Host ('[{0}] CI control step as GitHub runs it ({1})' -f $(if ($stepOk) { 'PASS' } else { 'FAIL' }), $stepWhy) -ForegroundColor $(if ($stepOk) { 'Green' } else { 'Red' })
 
   # Sanity: after all plants are removed the copy must behave like the baseline again.
   $again = Invoke-Health $tmp $fastChecks
