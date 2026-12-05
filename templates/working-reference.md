@@ -43,6 +43,20 @@ are the places where a change lands on one side only.
 |---|---|---|---|---|
 | <<FILL>> | | | | |
 
+## Resources
+
+Cloud or hosted things the workspace depends on.
+
+| Resource | Kind | Environment | Defined in |
+|---|---|---|---|
+| <<FILL>> | | | |
+
+## Endpoints
+
+| Name | URL or pattern | Environment | Auth | Health check |
+|---|---|---|---|---|
+| <<FILL>> | | | | |
+
 ## Build and release
 
 Say which definition builds and deploys the lower environment, and which one promotes to
@@ -53,6 +67,14 @@ production. A reader should be able to tell, without asking, that a build cannot
 Names and locations only. Never values.
 
 | Name | Stored in | Used by | Rotation |
+|---|---|---|---|
+| <<FILL>> | | | |
+
+## Access
+
+Roles and groups only. Never a person's credential.
+
+| Who or what | Can reach | Granted through | How to list it live |
 |---|---|---|---|
 | <<FILL>> | | | |
 

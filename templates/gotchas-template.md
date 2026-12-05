@@ -34,6 +34,26 @@ evidence if the tests could not have failed.
 
 ---
 
+## Wait for the ready flag, not for a 200
+
+*Example only. The service, endpoint and numbers are invented. Delete this entry when you copy the file.*
+
+**Symptom:** The deploy script prints "warm-up done", yet the first requests after it still take
+eight seconds. The script exited 0.
+
+**Root cause:** The script sends the warm-up requests and checks only that each returned 200. The
+service answers 200 from a placeholder page while its cache is still loading, so the check cannot
+tell loaded from loading.
+
+**Fix:** Poll the status endpoint until it reports `cache: ready`, stop after 60 seconds, and fail
+the script on timeout.
+
+**Verified:** Pointed the new check at a service started with its cache switched off. The old check
+passed and the new one failed after 60 seconds. A check that passed in both cases would have proved
+nothing.
+
+---
+
 ## Suggested sections for a service
 
 - Startup traps: environment variables that must be set, order of loading.

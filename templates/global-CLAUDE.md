@@ -49,7 +49,9 @@ procedures belong in skills that load only when needed.
   duplicates, conflicts, stale assumptions, and descriptions that trigger too broadly. Audit by
   claim, not by file: check each checkable name, id, version and path against the live system.
   Mark what you cannot check as unverified, mark outdated lessons as historical, and never delete a
-  safeguard because it is old. Keep the audit read-only until the owner approves a cleanup.
+  safeguard because it is old. Prefer a script to a sentence: a rule that a script can check should be
+  a script, and the sentence stays only as the pointer to it. Keep the audit read-only until the owner
+  approves a cleanup.
 
 ## Never
 

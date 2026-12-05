@@ -52,6 +52,15 @@ here. They show up in your own inventory (`playbook.ps1 inventory`).
 
 Server definitions can hold tokens. Never store them in a playbook repo: record names only.
 
+Before you adopt an MCP server:
+
+1. Add one server at a time, and test it before you add the next.
+2. Give it the least access that does the job: a read-only token, one project, one scope.
+3. Keep secrets out of the definition. Reference an environment variable as `${VAR}`; never write the
+   value into `.mcp.json` or a settings file.
+4. If it acts on a cloud account, print the active account first and confirm it is the one you mean.
+5. Skip a server that duplicates a built-in tool. Each server adds its tool descriptions to every request.
+
 ### Command-line tools
 
 | Tool | Source | What it does | Licence as recorded |
@@ -87,10 +96,15 @@ Install such a set from its source, not from a copy someone else froze. Pick onl
 use: each one adds its description to every request, and overlapping descriptions make the
 right choice harder. Check the source for current names; they change.
 
+To refresh an installed set, replace each skill folder: delete the old folder, then copy the new one
+in. Never merge new files over the old. A merge keeps files that upstream removed and can leave a
+folder that is half old and half new.
+
 ## 5. Vetting before adoption
 
-Run this before you install a skill, MCP server or plugin that did not come from a first-party
-vendor or from your own folders.
+Run this before you install or update a skill, MCP server or plugin that did not come from a
+first-party vendor or from your own folders. An update counts as a new install: the new version can
+add a script the old one lacked, so vet it before it replaces the old one.
 
 1. **Read it.** A skill is instructions plus scripts that run with your permissions. Look for
    downloads piped to a shell, `eval`, encoded blobs, reads of environment variables or key files,
@@ -98,10 +112,14 @@ vendor or from your own folders.
 2. **Check source and licence.** If either is not recorded, do not copy it into a repo.
 3. **Scan one skill folder at a time** with a static scanner (SkillSpector, listed above, runs
    offline with `--no-llm`). Pointing it at a whole tree gives a meaningless total, because it
-   treats the tree as one skill and flags ordinary provisioning commands.
+   treats the tree as one skill and flags ordinary provisioning commands. Scan a prepared copy of
+   that one folder: make the copy outside your repo and delete `.git` and `node_modules` from it.
+   Pass the scanner a folder path, never a Git URL, because a URL makes it read the whole
+   repository. Install the scanner in a virtual environment (`python -m venv <dir>`), not into your
+   system Python.
 4. **Read the findings.** Install when the score is low, or when you have reviewed every high
    finding. Treat the score as advice: the tool is young and has one maintainer.
-5. **Record it** in your own list (next section), with the date and the result.
+5. **Record it** in your own list (next section), with the version, the date and the result.
 
 Heavy runtime governance proxies are the wrong tool for a local setup: they intercept all traffic
 and conflict with corporate proxies and local tooling. Revisit only if you ingest outside registries

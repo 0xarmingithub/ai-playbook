@@ -104,6 +104,33 @@ GitHub repo and push. End with ONE concrete next action I can do in under two mi
 
 ---
 
+## Minimum path
+
+If you do not want the full prompt, four steps give most of the value. They take about ten minutes.
+
+1. Copy `templates/global-CLAUDE.md` to `~/.claude/CLAUDE.md` and fill it in.
+2. In one workspace, copy `templates/workspace-AGENTS.md` and `templates/workspace-CLAUDE.md` into its
+   root and fill them in. The second file imports the first.
+3. In the same workspace, copy `templates/gotchas-template.md` to `gotchas-<area>.md`.
+4. Copy `shared/skills/session-start` and `shared/skills/end-of-session` into the workspace's
+   `.claude/skills/` folder.
+
+Then run `tools/check-templates.ps1 -Path <your file>` until it reports no markers, and follow "Prove it
+loaded" in `docs/LOADING.md`. If something does not load, start from the "If it does not work" table
+in the same file.
+
+## Conventions
+
+- ASCII only, in every text file here: straight quotes, no dash characters other than the hyphen.
+  `tools/health.ps1` fails on any byte above 0x7F.
+- No byte order mark. Write files as UTF-8 without one. Windows PowerShell 5.1 adds a BOM with
+  `Set-Content -Encoding UTF8`; see `docs/POWERSHELL.md` for the safe writer.
+- Files are stored byte for byte (`* -text` in `.gitattributes`), so a hash matches between a repo copy
+  and a live copy. Do not let an editor change line endings.
+- No dates or change stories in code comments or product docs. Say what is true now; history belongs
+  in the commit message and the changelog. Rule files (`CLAUDE.md`, `AGENTS.md`) are exempt, and so is a
+  "last checked" stamp on a fact.
+
 ## How it works
 
 The live files stay where they are: their tests, hooks and relative paths depend on that. Your playbook repo is a
@@ -126,8 +153,8 @@ which tells it which side changed. If both changed it reports CONFLICT and moves
 | `shared/` | 7 shared skills (all generic), each installed identically into every workspace that wants it: `double-critique` (two-round self-review), `session-start`, `end-of-session`, `pre-close-verification`, `branch-hygiene`, `directional-prompting`, and `prod-deploy` (an optional template) |
 | `extras/` | Optional skills, hooks, an agent and an output style taken from a working setup (plain-language, unslop, read-size gate, and more). Read before adopting |
 | `vm-kit/` | Scripts and a guided prompt that turn a free cloud VM into a Claude workstation you control from your phone, with Google Drive sync |
-| `docs/` | `DESIGN.md` (why), `THIRD-PARTY.md` (what others made, and how to vet it), `SHARING.md` (before you publish), `RESTORE.md`, `LOADING.md` (what Claude Code loads and how to check), `SKILLS.md` (writing and testing a skill), `MEMORY.md` (notes and memory habits), `AI-SEARCH.md` (AI search and SEO: what to do first) |
-| `examples/` | `filled-global-CLAUDE.md`: a filled-in rule file to compare your own against |
+| `docs/` | `DESIGN.md` (why), `THIRD-PARTY.md` (what others made, and how to vet it), `SHARING.md` (before you publish), `RESTORE.md`, `LOADING.md` (what Claude Code loads and how to check), `SKILLS.md` (writing and testing a skill), `MEMORY.md` (notes and memory habits), `AI-SEARCH.md` (AI search and SEO: what to do first), `POWERSHELL.md` (PowerShell traps and the safe file writer) |
+| `examples/` | `filled-global-CLAUDE.md` and `filled-workspace-AGENTS.md`: filled-in files to compare your own against |
 
 Your own copy will add `core/` (global files), `domains/<scope>/` (one folder per workspace) and, if you like, `ops/`.
 

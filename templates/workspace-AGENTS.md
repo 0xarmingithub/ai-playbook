@@ -30,6 +30,18 @@ Router for any coding agent. Keep it short: link to detail instead of copying it
 - <<FILL: for example "end every report with a PENDING line naming follow-ups not done">>
 - <<FILL: for example "a bug fix includes a search for the same pattern elsewhere">>
 
+## Working principles
+
+Defaults that suit most code workspaces. Keep, edit or delete each line.
+
+- Read the code you will change, and the code that calls it, before you edit.
+- Touch only what the task asks for. Note other problems you find; do not fix them unasked.
+- Add an abstraction only when a second caller needs it.
+- Say how sure you are (high, medium or low) with each finding, and what would change your mind.
+- Security has three tiers. Never: <<FILL: for example commit a secret, switch off an auth check>>. Ask first: <<FILL: for example add a dependency, change an access rule>>. Free to do: <<FILL: for example read-only checks, local tests>>.
+- Mask secrets in logs and output. Show a name and a length, never the value.
+- Record repo defaults (default branch, test command, package manager) once in the working reference, and read them from there.
+
 ## When unsure
 
 1. <<FILL: the document that wins over everything>>

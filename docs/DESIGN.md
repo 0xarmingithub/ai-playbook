@@ -38,6 +38,7 @@ Code workspaces plus the global setup, with one command to keep repository and l
 | D23 | `docs/LOADING.md` covers Claude Code only. Rule-file loading differs per tool, so a second tool means a new, verified section, not a guess | Loading fails silently, and a table of unverified cells is worse than none |
 | D24 | Third-party skills are installed from their source, never from a frozen copy in a repo. The repo records the source, the licence as stated, and the vetting result | A frozen copy goes stale, drops upstream removals, and carries a licence notice duty. A pointer does none of that |
 | D25 | The sync engine supports a `baseline` command, `status -Strict`, and PowerShell 7 | A repo copy that intentionally differs from the live copy (a platform variant) otherwise reads as CONFLICT forever, which hides real conflicts. `-Strict` is opt-in so existing callers keep their exit codes |
+| D26 | Text files are ASCII-only with no byte order mark, and the check reads raw bytes (`tools/health.ps1`, check 2), not characters of decoded text | A hand-listed character class can miss whole ranges, and reading a file as text strips a leading BOM, so a text-based check can report clean over a dirty file. Bytes above 0x7F and the three BOM bytes cannot hide. `tools/test-health.ps1` plants both, so the check can go red. Scripts write UTF-8 through an encoder built without a preamble; see `docs/POWERSHELL.md` |
 
 
 ## What the critique rounds changed

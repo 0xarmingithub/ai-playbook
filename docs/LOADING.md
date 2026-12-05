@@ -58,8 +58,33 @@ only a slightly worse answer. Run `/<skill-name>` once to prove the file is foun
 | An edit to a rule file has no effect | The session started before the edit. Start a new one |
 | A rule is applied twice | The same text sits in two files that both load. Keep one copy and point to it |
 
+## A rule that loads only for some files
+
+A rule file in `.claude/rules/` can name the files it applies to. Put a `paths` list of globs in its
+frontmatter:
+
+```
+---
+paths:
+  - "src/api/**/*.ts"
+---
+
+- Validate every input at the boundary.
+- Build queries with parameters, never by joining strings.
+- Never write a secret, token or full request body to a log.
+```
+
+Claude Code loads this rule when it reads, writes or edits a matching file, not at session start. A
+rule file with no `paths` loads at session start. Patterns are relative to the folder that holds
+`.claude`. Use it for rules that matter in one part of the tree, such as the secure-coding example
+above, so they cost no context anywhere else.
+
+To prove it loaded, read a matching file first, then ask for the rule. Asking before any match proves
+nothing.
+
 ## Where to put a rule
 
 Ask which file loads where before you write the rule. A rule placed where only one tool reads it
 has not been fixed for the others. Universal rules go in the user-level `CLAUDE.md`. Workspace rules go
-in the workspace `CLAUDE.md` or `AGENTS.md`. A procedure that only some tasks need goes in a skill.
+in the workspace `CLAUDE.md` or `AGENTS.md`. A rule that only matters for some files goes in a
+path-scoped rule file (see above). A procedure that only some tasks need goes in a skill.
