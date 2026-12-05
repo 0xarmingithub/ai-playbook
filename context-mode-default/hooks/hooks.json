@@ -1,0 +1,16 @@
+{
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "mcp__plugin_context-mode_context-mode__ctx_(execute|batch)",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 -I \"${CLAUDE_PLUGIN_ROOT}/hooks/ctx_shell_guard.py\"",
+            "timeout": 30
+          }
+        ]
+      }
+    ]
+  }
+}
