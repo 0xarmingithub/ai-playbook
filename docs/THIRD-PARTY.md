@@ -1,7 +1,7 @@
 # Third-party skills, plugins and servers
 
 Everything here was written by someone else. It is listed so you can decide, one item at a time, what to adopt.
-Nothing in this file is installed for you, and no copy of these projects is included in this repository.
+Nothing in this file is installed for you, and no copy of these projects is included in this repository. One exception to the first half: the marketplace in this repository lists `context-mode` as a pinned pointer to the upstream project, and installs it only if you enable it.
 
 **How to read the columns.** *Licence* shows only what the project's own files record. "not recorded" means it could
 not be verified: read the source before reusing. This list was checked against local files on 2026-10-10. Re-check
@@ -17,6 +17,7 @@ Add a marketplace once, then install: `/plugin marketplace add <owner/repo>` the
 | `i-have-adhd` | `ayghri/i-have-adhd` | Shapes every answer for an ADHD reader: next action first, numbered steps, short lists | not recorded |
 | `mattpocock-skills` | `mattpocock/skills` | Engineering skills: TDD, diagnosing bugs, code review, grilling, specs, tickets, handoff | MIT (checked 2026-12-04; installed 1.3.2, scanned static 2026-12-04, git-guardrails-claude-code not enabled) |
 | `show-me` | `humanlayer/skills` | Visual explanations | not recorded |
+| `context-mode` | `mksglu/context-mode`, pinned by commit in this repository's own marketplace (`context-mode@ai-playbook`) | Keeps large tool output out of the conversation by indexing it locally; the model searches the index | Elastic License 2.0 (per its LICENSE file, checked 2026-12-05 at v2.2.7). Pair it with `playbook-context-mode`, see `context-mode-default/README.md` |
 
 Anthropic's own marketplaces: `anthropics/claude-plugins-official`, `anthropics/knowledge-work-plugins`,
 `anthropics/claude-plugins-community`.

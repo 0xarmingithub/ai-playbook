@@ -1,6 +1,8 @@
 {
   "name": "ai-playbook",
-  "owner": { "name": "ai-playbook" },
+  "owner": {
+    "name": "ai-playbook"
+  },
   "description": "Generic Claude Code skills from the ai-playbook method: session start and end, double critique, branch hygiene, plus optional extras.",
   "plugins": [
     {
@@ -12,6 +14,23 @@
       "name": "playbook-extras",
       "source": "./extras",
       "description": "Optional skills (plain-language, unslop, bro, x-read, transcript-mining, workspace-harness-audit, orchestrate-background-sessions), an Explore agent and an example output style. Hooks are not switched on; wire them by hand as extras/README.md says."
+    },
+    {
+      "name": "playbook-context-mode",
+      "source": "./context-mode-default",
+      "description": "Guard for context-mode's shell tools: replays your Bash hooks on them. Enable it together with context-mode; read context-mode-default/README.md first."
+    },
+    {
+      "name": "context-mode",
+      "source": {
+        "source": "git-subdir",
+        "url": "https://github.com/mksglu/context-mode.git",
+        "path": "plugins/claude-code",
+        "ref": "v2.2.7",
+        "sha": "593777aeab0e5330e4ca127a29ab5fb0fd3e5347"
+      },
+      "version": "2.2.7",
+      "description": "Third-party plugin (Elastic License 2.0), pinned to v2.2.7 by commit. Keeps large tool output out of the conversation: it goes to a local index and the model searches it. Enable it together with playbook-context-mode, which guards its shell tools."
     }
   ]
 }

@@ -133,12 +133,14 @@ Your own copy will add `core/` (global files), `domains/<scope>/` (one folder pe
 
 ## Install the skills as a Claude Code plugin
 
-The repository is also a Claude Code plugin marketplace (`.claude-plugin/marketplace.json`). It offers two plugins:
+The repository is also a Claude Code plugin marketplace (`.claude-plugin/marketplace.json`). It offers four plugins:
 
 | Plugin | What it loads |
 |---|---|
 | `playbook-skills` | The 7 skills in `shared/`, shown as `playbook-skills:<name>` |
 | `playbook-extras` | The skills, the Explore agent and the output style in `extras/`. Its hooks are files only and stay off until you wire them |
+| `playbook-context-mode` | Optional. A guard for context-mode's shell tools. Enable it together with `context-mode`, see `context-mode-default/README.md` |
+| `context-mode` | Optional, third party (Elastic License 2.0). A pointer to the upstream plugin, pinned to one reviewed version by commit. Not copied here |
 
 1. In Claude Code, run `/plugin marketplace add <owner>/ai-playbook`.
 2. Run `/plugin install playbook-skills@ai-playbook` (and `playbook-extras@ai-playbook` if you want it).
@@ -146,7 +148,7 @@ The repository is also a Claude Code plugin marketplace (`.claude-plugin/marketp
 
 No `version` is set, so every commit on the default branch is a new version. A plugin cannot carry a `CLAUDE.md` or `settings.json`: those still go through the engine. If you also copy a skill into `~/.claude/skills`, it shows twice; keep one.
 
-For a team, an owner can put the marketplace and `"enabledPlugins": {"playbook-skills@ai-playbook": true}` in server-managed settings, so every member gets it.
+For a team, an owner can put the marketplace and `"enabledPlugins": {"playbook-skills@ai-playbook": true}` in server-managed settings, so every member gets it. The same works for the optional context-mode pair: add `"context-mode@ai-playbook": true` and `"playbook-context-mode@ai-playbook": true`, and every new project gets context-mode from its first session (see `context-mode-default/README.md` for what it does, how to opt out and how to move the pinned version).
 
 ## Commands
 
