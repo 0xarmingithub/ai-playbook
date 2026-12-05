@@ -1,3 +1,8 @@
 #!/bin/sh
 # Blocks a commit if any file in the repo looks like it holds a secret. Values are never printed.
-exec powershell -NoProfile -ExecutionPolicy Bypass -File "$(git rev-parse --show-toplevel)/tools/playbook.ps1" scan
+# Works with PowerShell 7 (pwsh, Linux or Windows) and with Windows PowerShell.
+root=$(git rev-parse --show-toplevel)
+if command -v pwsh >/dev/null 2>&1; then
+  exec pwsh -NoProfile -File "$root/tools/playbook.ps1" scan
+fi
+exec powershell -NoProfile -ExecutionPolicy Bypass -File "$root/tools/playbook.ps1" scan
