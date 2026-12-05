@@ -16,9 +16,25 @@ import os
 import re
 import subprocess
 import sys
+import time
 
-MAX_COMMANDS = 10  # each command runs every hook in turn; more would pass the hook timeout unchecked
-HOOK_TIMEOUT = 8
+MAX_COMMANDS = 10  # each command runs every hook in turn; the total deadline below bounds the whole call
+
+
+def _seconds(name, default):
+    try:
+        v = float(os.environ.get(name, ""))
+        return v if v > 0 else default
+    except ValueError:
+        return default
+
+
+# Seconds one replayed hook may run. A hook's own "timeout" is NOT used: hooks declare short ones (often 5 s)
+# for a quiet machine, and several sessions starting together push them past it. Raise or lower it here.
+HOOK_TIMEOUT = _seconds("CTX_SHELL_GUARD_HOOK_TIMEOUT", 20)
+# Seconds the whole guard run may take. Keep it below the timeout in hooks.json.
+TOTAL_TIMEOUT = _seconds("CTX_SHELL_GUARD_TOTAL_TIMEOUT", 100)
+DEADLINE = time.monotonic() + TOTAL_TIMEOUT
 
 
 def block(msg):
@@ -69,9 +85,12 @@ def bash_hooks(data):
 
 def run_hook(hook, payload, project):
     env = dict(os.environ, CLAUDE_PROJECT_DIR=project)
+    left = DEADLINE - time.monotonic()
+    if left <= 0:
+        block(f"total time limit of {TOTAL_TIMEOUT:g} s used up before all Bash hooks ran; blocked")
     try:
         r = subprocess.run(hook["command"], shell=True, input=json.dumps(payload), capture_output=True,
-                           text=True, timeout=min(int(hook.get("timeout", HOOK_TIMEOUT)), HOOK_TIMEOUT),
+                           text=True, timeout=min(HOOK_TIMEOUT, left),
                            cwd=project, env=env)
     except Exception as e:
         block(f"Bash hook could not run ({e}); blocked")
