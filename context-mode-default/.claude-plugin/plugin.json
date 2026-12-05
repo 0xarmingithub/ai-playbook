@@ -1,6 +1,6 @@
 {
   "name": "playbook-context-mode",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "Guard for context-mode shell tools: replays your Bash hooks on them. Enable together with context-mode (pinned third-party plugin).",
   "license": "MIT",
   "dependencies": ["context-mode"]

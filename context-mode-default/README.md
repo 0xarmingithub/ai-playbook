@@ -23,6 +23,11 @@ them. The guard reads your user, project and local `settings.json`, replays ever
 matches `Bash` with the code as a Bash command, and blocks the call if one exits 2 or answers `deny`. It fails closed:
 unreadable input or settings, or a hook that cannot run, block the call. With no Bash hooks it allows everything.
 
+Time limits: each replayed hook may run `CTX_SHELL_GUARD_HOOK_TIMEOUT` seconds (default 20; the hook's own
+`timeout` is ignored, because short ones fail when several sessions start together), and the whole guard run may take
+`CTX_SHELL_GUARD_TOTAL_TIMEOUT` seconds (default 100, below the 120 in `hooks/hooks.json`). A hook or run that
+exceeds its limit blocks the call. Set the variables in `env` of your settings to change them.
+
 Not covered: managed (organisation) settings hooks, hooks shipped by other plugins, and Bash permission rules
 (context-mode applies `permissions.deny` itself). Add a guard of your own for those.
 
