@@ -379,7 +379,13 @@ function Find-Hits([string]$path, [string]$label, $allow) {
 function Get-GitBytes([string[]]$GitArgs) {
   $psi = New-Object Diagnostics.ProcessStartInfo
   $psi.FileName = 'git'
-  $quoted = @(@('-C', $RepoRoot) + $GitArgs | ForEach-Object { '"' + ([string]$_ -replace '"', '\"') + '"' })
+  # Command-line quoting as the receiving program parses it: backslashes are literal except before a quote, so a run of
+  # them before a quote is doubled, and so is a trailing run (a repo at a drive root, C:\, would otherwise escape the
+  # closing quote and merge the next argument into this one).
+  $quoted = @(@('-C', $RepoRoot) + $GitArgs | ForEach-Object {
+    $s = [regex]::Replace([string]$_, '(\\*)"', { param($m) ($m.Groups[1].Value * 2) + '\"' })
+    '"' + [regex]::Replace($s, '(\\+)$', '$1$1') + '"'
+  })
   $psi.Arguments = $quoted -join ' '
   $psi.UseShellExecute = $false
   $psi.RedirectStandardOutput = $true

@@ -224,6 +224,26 @@ try {
   if ($wt.Hits -contains "$sf/s1-secret-then-cleaned.md:github-token") { $failures += 'control: the plain scan reported the cleaned file, so the staged case proves nothing' }
   if ($wt.Hits -notcontains "$sf/s2-clean-then-secret.md:github-token") { $failures += 'control: the plain scan missed the unstaged secret, so the staged case proves nothing' }
 
+  # A repository at a drive root (C:\): the trailing backslash must not break the git call. Windows only: subst maps a
+  # free drive letter onto the copy (no admin needed) and is removed afterwards.
+  if ([IO.Path]::DirectorySeparatorChar -eq '\') {
+    $letter = @(90..68 | ForEach-Object { [string][char]$_ } | Where-Object { -not (Test-Path -LiteralPath ($_ + ':\')) }) | Select-Object -First 1
+    if ($letter) {
+      $savedEap = $ErrorActionPreference
+      $ErrorActionPreference = 'Continue'
+      & subst ($letter + ':') $tmp 2>&1 | Out-Null
+      try {
+        $dr = (& $PsExe -NoProfile -File ($letter + ':\tools\playbook.ps1') scan -Staged 2>&1 | Out-String)
+        if ($dr -notmatch [regex]::Escape("$sf/s1-secret-then-cleaned.md") + ':\d+:github-token') {
+          $failures += ('staged scan at a drive root: the staged secret was not reported ({0})' -f (($dr -split "`r?`n" | Where-Object { $_ -match '\S' } | Select-Object -First 1)))
+        }
+      }
+      finally { & subst ($letter + ':') /D 2>&1 | Out-Null; $ErrorActionPreference = $savedEap }
+    }
+    else { Write-Host 'NOTE: no free drive letter, so the drive-root case was not run' }
+  }
+  else { Write-Host 'NOTE: the drive-root case needs Windows and was not run' }
+
   $hook = [IO.File]::ReadAllText((Join-Path $tmp '.githooks/pre-commit'))
   if ($hook -notmatch 'playbook\.ps1" scan -Staged') { $failures += 'the pre-commit hook does not run "scan -Staged"' }
   $sh = Get-Command sh -ErrorAction SilentlyContinue
