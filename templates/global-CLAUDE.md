@@ -40,6 +40,7 @@ procedures belong in skills that load only when needed.
   folder at a time (a copy without .git or node_modules, never a whole repository) with a static
   scanner. An update counts as a new install. Treat the score as advice. See "Vetting before adoption" in the method
   repo's `docs/THIRD-PARTY.md`.
+- Anything I must answer, approve or do sits in ONE short "Needs you" block at the very top of the doc or report: a table with a code, one plain line, and the default or how to answer. List every pending item there in full across the whole doc, never only lower down. Move answered and old content below the block or into an archive. Put long detail for agents in local files, not in the documents I read.
 - <<FILL: a rule that holds in every workspace, for example "confirm before anything outward-facing">>
 - <<FILL: another>>
 
