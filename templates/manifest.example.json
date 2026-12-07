@@ -12,7 +12,7 @@
     { "scope": "core", "root": "home", "path": "CLAUDE.md" },
     { "scope": "core", "root": "home", "path": "skills/my-own-skill" },
     { "scope": "core", "root": "home", "path": "settings.json", "type": "json-keys", "repoPath": "settings.base.json",
-      "keys": ["env", "hooks", "enabledPlugins", "extraKnownMarketplaces", "statusLine", "outputStyle", "model", "effortLevel"] },
+      "keys": ["env", "hooks", "enabledPlugins", "extraKnownMarketplaces", "statusLine", "outputStyle", "model", "effortLevel", "feedbackDrafts"] },
 
     { "scope": "myapp", "root": "myapp", "path": "CLAUDE.md" },
     { "scope": "myapp", "root": "myapp", "path": "AGENTS.md" },
