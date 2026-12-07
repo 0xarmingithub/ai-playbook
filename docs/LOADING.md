@@ -21,6 +21,7 @@ look up what it reads before you copy anything, and re-check this page.
 | `.claude/skills/<name>/SKILL.md` and `~/.claude/skills/<name>/SKILL.md` | The description is always in context. The body loads when the task matches it, or when you run `/<name>` |
 | A skill with `disable-model-invocation: true` | Only when you run it by name |
 | `.claude/agents/*.md` | Read at session start. A new agents folder needs a restart |
+| Enabled plugins and claude.ai connectors | Their skill and tool names are in context on every turn. Keep the heavy ones off in user settings (`enabledPlugins` set to `false`, env `ENABLE_CLAUDEAI_MCP_SERVERS=false`) and switch them on per workspace in that workspace's `.claude/settings.json` |
 | Hooks and permissions in `settings.json` | At session start. Edit, then restart or reload |
 | `settings.local.json` | Per machine. Never copy it into a repo |
 
