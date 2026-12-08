@@ -26,11 +26,11 @@
         "source": "git-subdir",
         "url": "https://github.com/mksglu/context-mode.git",
         "path": "plugins/claude-code",
-        "ref": "v2.2.7",
-        "sha": "593777aeab0e5330e4ca127a29ab5fb0fd3e5347"
+        "ref": "v2.2.9",
+        "sha": "eddad0d46b906b0a8b6d72b4cae7dd44ccbc8dcd"
       },
-      "version": "2.2.7",
-      "description": "Third-party plugin (Elastic License 2.0), pinned to v2.2.7 by commit. Keeps large tool output out of the conversation: it goes to a local index and the model searches it. Enable it together with playbook-context-mode, which guards its shell tools."
+      "version": "2.2.9",
+      "description": "Third-party plugin (Elastic License 2.0), pinned to v2.2.9 by commit. Keeps large tool output out of the conversation: it goes to a local index and the model searches it. Enable it together with playbook-context-mode, which guards its shell tools."
     }
   ]
 }

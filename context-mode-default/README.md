@@ -6,7 +6,7 @@ and adds a guard that its shell tools would otherwise skip.
 context-mode keeps large tool output (logs, test runs, big files) out of the conversation: the output goes into a
 local index and the model searches it. It is a third-party plugin under the Elastic License 2.0, and this
 repository holds no copy of it. The marketplace entry `context-mode` points at the upstream repository and is pinned
-to tag `v2.2.7` and to one commit. Read the licence and scan the source yourself before you turn it on for others.
+to tag `v2.2.9` and to one commit. Read the licence and scan the source yourself before you turn it on for others.
 
 ## What is in this folder
 
