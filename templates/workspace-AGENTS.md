@@ -19,6 +19,16 @@ Router for any coding agent. Keep it short: link to detail instead of copying it
 | <<FILL: never do X>> | <<FILL: what went wrong once>> | <<FILL: hook, test, or "prose only">> |
 | <<FILL: always ask before Y>> | <<FILL>> | <<FILL>> |
 
+## Intent, spec and plan files (optional)
+
+Skip this section when a tracker already holds each item's Description and Acceptance Criteria. Otherwise keep one committed file per stage and let the next stage start by reading it:
+
+- `intent.md`: what is wanted, why, who is affected, constraints, open questions. Written in the requester's words and corrected by them.
+- `spec.md`: requirements and design, checked against the workspace rules before anyone plans.
+- `plan.md`: ordered steps, each with the check that proves it. Written in plan mode and committed before code.
+
+Each file names its author and carries a status (draft, accepted). A change after acceptance goes in the file in the same commit as the code.
+
 ## Traps
 
 | # | The mistake | The rule that prevents it |

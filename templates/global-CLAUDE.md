@@ -46,8 +46,17 @@ procedures belong in skills that load only when needed.
 - <<FILL: a rule that holds in every workspace, for example "confirm before anything outward-facing">>
 - <<FILL: another>>
 
+## Agents I build
+
+- An agent that acts for real (sends, writes, spends, edits records) passes the release gate in the method repo's `docs/EVALS.md` first: written acceptance criteria, an eval set run with cited output, a shadow period, and a recorded go or no-go.
+
+## Session history
+
+- Keep transcripts long enough for the weekly transcript review: set `cleanupPeriodDays` in `~/.claude/settings.json` to cover the review window, and check it with `grep cleanupPeriodDays ~/.claude/settings.json`. Claude Code deletes older transcripts, by default after 30 days (check your version's documentation).
+
 ## Rule upkeep
 
+- Prove a rule earns its place. Sort each rule into one of three: restates code (delete it); a lint, test or hook can enforce it (build the check, confirm it fails on a violation, then delete the sentence); needs judgment (keep it, and test it by running the same task with and without the rule, with the keep-or-cut threshold written down before the first run).
 - Every few months, and after a default model change, audit the rule files, skills and memory for
   duplicates, conflicts, stale assumptions, and descriptions that trigger too broadly. Audit by
   claim, not by file: check each checkable name, id, version and path against the live system.

@@ -7,6 +7,10 @@ description: Weekly review of recent Claude Code transcripts to find repeated mi
 
 Turn the last 7 days of real sessions into a short list of rule candidates. Proposal only: change no CLAUDE.md, AGENTS.md, skill or settings file until the user approves a specific line.
 
+## Before you start
+
+Claude Code deletes old transcripts, by default after 30 days (check your version's documentation). Run `grep cleanupPeriodDays ~/.claude/settings.json`. If the value is shorter than the review window, or missing, tell the user and propose a higher value. Change nothing until they approve.
+
 ## Steps
 
 1. Run the helper. It is read-only and prints a condensed digest, so do not read raw `.jsonl` files:
