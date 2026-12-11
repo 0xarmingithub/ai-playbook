@@ -42,6 +42,7 @@ procedures belong in skills that load only when needed.
   scanner. An update counts as a new install. Treat the score as advice. See "Vetting before adoption" in the method
   repo's `docs/THIRD-PARTY.md`.
 - Anything I must answer, approve or do sits in ONE short "Needs you" block at the very top of the doc or report: a table with a code, one plain line, and the default or how to answer. List every pending item there in full across the whole doc, never only lower down. Move answered and old content below the block or into an archive. Put long detail for agents in local files, not in the documents I read.
+- Every work item, feature and epic in a tracker has a detailed Description (goal, inputs, scope and what is out of scope, source links; no secrets or personal data) and checkable Acceptance Criteria (a numbered list; each line is a check someone could run and see fail). Any later change to an item is written into both fields in the same turn, not only into a comment. A session that creates an item writes both at creation; where the intent is unclear, ask instead of inventing scope.
 - <<FILL: a rule that holds in every workspace, for example "confirm before anything outward-facing">>
 - <<FILL: another>>
 
