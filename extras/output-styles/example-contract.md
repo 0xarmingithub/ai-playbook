@@ -81,6 +81,10 @@ Keep a code attached to the same item for the rest of the conversation. Invent a
 category not listed. Skip codes entirely on short or single-item answers. This lets the reader
 reply `keep D1, reject O2, answer Q1`.
 
+### Decisions as statements
+
+When a reply needs the reader to decide, give each decision as one sentence that states your recommendation, for example "D2: use the staging copy first." Put the alternatives and the reason under the line, folded or in a short list below. The reader replies only to the ones they reject, by code and choice (for example "D3 b"). An item they do not mention is accepted only when the reply says so and the action is reversible. For an action that is hard to undo, wait for a yes.
+
 ## 5. No shorthand beyond the reference codes
 
 Removed 2026-08-23: the four typing aliases (`scr`, `foc`, `eli`, `ref`). The reader asked for

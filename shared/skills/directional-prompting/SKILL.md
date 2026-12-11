@@ -56,6 +56,17 @@ Constraints: <only true invariants: safety, required fields, hard limits>
 | Do not be verbose. | Answer in one or two sentences. |
 | Try not to break existing tests. | Run the suite after each edit and keep it green. |
 
+## Deeper, not bigger (optional, for important briefs)
+
+Before sending a brief for work where quality matters, name the field, then answer four questions and rewrite the brief to include the answers. Keep the goal and the scope; raise the standard only.
+
+1. What would a top professional in this field do that the brief does not ask for?
+2. What is the rawest source they would start from, instead of a summary of it?
+3. Which specific methods and tools would they use?
+4. What, other than the author or the model, would show the result is right?
+
+Drop any suggestion that adds deliverables. Depth is better sources, sharper methods and a real check, not more output.
+
 ## Audit pass
 
 Search the draft for: don't, do not, never, avoid, instead of, rather than, not allowed,

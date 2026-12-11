@@ -155,7 +155,7 @@ which tells it which side changed. If both changed it reports CONFLICT and moves
 | `.github/` | `workflows/health.yml`: runs `health.ps1`, `test-health.ps1`, `test-engine.ps1` and `test-scan.ps1` on Linux and Windows, plus a control step that plants a bad file and expects `health.ps1` to fail |
 | `extras/` | Optional skills, hooks, an agent and an output style taken from a working setup (plain-language, unslop, read-size gate, and more). Read before adopting |
 | `vm-kit/` | Scripts and a guided prompt that turn a free cloud VM into a Claude workstation you control from your phone, with Google Drive sync |
-| `docs/` | `DESIGN.md` (why), `THIRD-PARTY.md` (what others made, and how to vet it), `SHARING.md` (before you publish), `RESTORE.md`, `LOADING.md` (what Claude Code loads and how to check), `SKILLS.md` (writing and testing a skill), `MEMORY.md` (notes and memory habits), `AI-SEARCH.md` (AI search and SEO: what to do first), `POWERSHELL.md` (PowerShell traps and the safe file writer) |
+| `docs/` | `EVALS.md` (proving an agent works before it acts for real), `DESIGN.md` (why), `THIRD-PARTY.md` (what others made, and how to vet it), `SHARING.md` (before you publish), `RESTORE.md`, `LOADING.md` (what Claude Code loads and how to check), `SKILLS.md` (writing and testing a skill), `MEMORY.md` (notes and memory habits), `AI-SEARCH.md` (AI search and SEO: what to do first), `POWERSHELL.md` (PowerShell traps and the safe file writer) |
 | `examples/` | `filled-global-CLAUDE.md` and `filled-workspace-AGENTS.md`: filled-in files to compare your own against |
 
 Your own copy will add `core/` (global files), `domains/<scope>/` (one folder per workspace) and, if you like, `ops/`.

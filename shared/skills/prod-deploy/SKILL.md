@@ -87,6 +87,17 @@ A health endpoint returning success proves the previous instance is alive. A ver
 service reports is usually tracked apart from the artifact. A green pipeline result is not
 evidence either: read the live resource.
 
+## 6b. Security smoke check (apps an agent wrote)
+
+Run each check against the live or staging app and cite what it printed. Each is a check that can fail.
+
+- [ ] Row access: sign in as user A, request a record owned by user B by id. It must be refused.
+- [ ] Account enumeration: submit login and password reset for a known and an unknown email. The replies must be identical.
+- [ ] Keys in the page: search the served HTML, scripts and network calls for API keys and tokens. None may be present.
+- [ ] Rate limits: repeat a costly or sensitive request (login, AI call, email send) past the limit. It must be throttled.
+- [ ] Error pages: trigger a server error. The response must show no stack trace, query or table name.
+- [ ] Run the built-in `/security-review` on the diff and read every finding.
+
 ## 7. Close out
 
 - [ ] Switch context back to the default environment and confirm it.
