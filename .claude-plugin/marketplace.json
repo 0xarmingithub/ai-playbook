@@ -18,19 +18,7 @@
     {
       "name": "playbook-context-mode",
       "source": "./context-mode-default",
-      "description": "Guard for context-mode's shell tools: replays your Bash hooks on them. Enable it together with context-mode; read context-mode-default/README.md first."
-    },
-    {
-      "name": "context-mode",
-      "source": {
-        "source": "git-subdir",
-        "url": "https://github.com/mksglu/context-mode.git",
-        "path": "plugins/claude-code",
-        "ref": "v2.2.14",
-        "sha": "b389b89a41053740695bfb61f7a8abc445b42bf4"
-      },
-      "version": "2.2.14",
-      "description": "Third-party plugin (Elastic License 2.0), pinned to v2.2.14 by commit. Keeps large tool output out of the conversation: it goes to a local index and the model searches it. Enable it together with playbook-context-mode, which guards its shell tools."
+      "description": "Guard for context-mode's shell tools: replays your Bash hooks on them. context-mode itself is not here; install it from its own source, see context-mode-default/README.md."
     }
   ]
 }
