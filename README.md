@@ -150,7 +150,7 @@ which tells it which side changed. If both changed it reports CONFLICT and moves
 |---|---|
 | `tools/` | `playbook.ps1` (the engine), `manifest.json` (empty allow-list), `scan-allow.txt`, `health.ps1` (self-check), `check-templates.ps1` (lists unfilled markers), and the tests `test-scan.ps1`, `test-engine.ps1`, `test-health.ps1` |
 | `templates/` | Blank starting points: `manifest.example.json`, `redact.local.example.json`, `global-CLAUDE.md`, `workspace-CLAUDE.md`, `workspace-AGENTS.md`, `PROFILE.md`, `working-reference.md` (a current-state file), `gotchas-template.md`, and `hooks/` (`hooks/README.md`, `precompact_snapshot.py`, `postcompact_handoff.py`: save a snapshot before compaction, then ask for a handoff after it) |
-| `shared/` | 7 shared skills (all generic), each installed identically into every workspace that wants it: `double-critique` (two-round self-review), `session-start`, `end-of-session`, `pre-close-verification`, `branch-hygiene`, `directional-prompting`, and `prod-deploy` (an optional template) |
+| `shared/` | 8 shared skills (all generic), each installed identically into every workspace that wants it: `double-critique` (two-round self-review), `session-start`, `end-of-session`, `pre-close-verification`, `branch-hygiene`, `directional-prompting`, `first-principles` (take a hard problem apart before solving it), and `prod-deploy` (an optional template) |
 | `.githooks/` | `pre-commit`: runs `tools/playbook.ps1 scan -Staged`, so a commit is blocked when the staged content holds a secret or a sensitive identifier |
 | `.github/` | `workflows/health.yml`: runs `health.ps1`, `test-health.ps1`, `test-engine.ps1` and `test-scan.ps1` on Linux and Windows, plus a control step that plants a bad file and expects `health.ps1` to fail |
 | `extras/` | Optional skills, hooks, an agent and an output style taken from a working setup (plain-language, unslop, read-size gate, and more). Read before adopting |
@@ -166,7 +166,7 @@ The repository is also a Claude Code plugin marketplace (`.claude-plugin/marketp
 
 | Plugin | What it loads |
 |---|---|
-| `playbook-skills` | The 7 skills in `shared/`, shown as `playbook-skills:<name>` |
+| `playbook-skills` | The 8 skills in `shared/`, shown as `playbook-skills:<name>` |
 | `playbook-extras` | The skills, the Explore agent and the output style in `extras/`. Its hooks are files only and stay off until you wire them |
 | `playbook-context-mode` | Optional. A guard for context-mode's shell tools. Enable it together with `context-mode`, see `context-mode-default/README.md` |
 
