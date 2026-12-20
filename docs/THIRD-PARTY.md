@@ -78,6 +78,7 @@ the source, or write your own.
 | `systematic-debugging` | `obra/superpowers` | MIT |
 | `test-driven-development`, `testing-anti-patterns`, `defense-in-depth-validation` | `obra/superpowers-skills` | not recorded |
 | `improve-codebase-architecture`, `grill-me`, `caveman`, `write-a-skill` | `mattpocock/skills` | not recorded |
+| `first-principles` (shared skill, our own wording) | idea from Elon Musk's public interview remarks, as retold in a 2026-12 infographic thread by `@Av1dlive` on X; no text copied | not applicable (ideas, not text) |
 | `tech-debt-audit` | `ksimback/tech-debt-skill` | not recorded |
 | `gemini-api` | `google/skills` | not recorded |
 | `skillspector` | NVIDIA SkillSpector (`pip install git+https://github.com/nvidia/skillspector.git`) | Apache 2.0 |
