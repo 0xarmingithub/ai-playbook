@@ -135,6 +135,11 @@ class T(unittest.TestCase):
         self.assertIn("S.md:1", out)
         self.assertEqual(0, self.run_("find", "no such wording")[0])
 
+    def test_switched_off(self):
+        self.cfg["enabled"] = False
+        self.assertIn("switched off", self.run_("run")[1])
+        self.assertFalse(os.path.exists(self.cfg["needs_file"]))
+
     def test_empty_config_fails_loudly(self):
         self.cfg["texts"] = [self.r + "/nothing/*.md"]
         self.assertEqual(2, self.run_("check")[0])

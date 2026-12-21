@@ -30,7 +30,7 @@ import time
 
 URGENT = {"hook", "keyprint"}
 TICK = re.compile(r"`([^`\n]+)`")
-PLACEHOLDER = re.compile(r"[*<>{}\[\]$%|?\"'=;,]|\.\.\.|…|YYYY|XXX|NNN|\bNAME\b|/path/|/your")
+PLACEHOLDER = re.compile(r"[*<>{}\[\]$%|?\"'=;,]|\.\.\.|\u2026|YYYY|XXX|NNN|\bNAME\b|/path/|/your")
 KEYNAME = r"\w*(?:API_?KEY|TOKEN|SECRET|PASSWORD|PASSWD)\w*"
 KEYPRINT = re.compile(
     r"^\s*\$env:" + KEYNAME + r"\s*$"                                              # PowerShell: a bare variable prints it
@@ -214,6 +214,9 @@ def main(argv):
                     print("%s:%d: %s" % (short(p), n, line.strip()[:200]))
         print("rule-watch: %d copies in %d watched files" % (hits, len(files(c))))
         return 1 if hits else 0
+    if cmd == "run" and not c.get("enabled", True):
+        print("rule-watch: switched off")
+        return 0
     if not files(c):
         print("rule-watch: FAILED (no file matched the config, nothing was checked)")
         return 2
