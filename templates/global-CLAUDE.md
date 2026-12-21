@@ -59,6 +59,9 @@ procedures belong in skills that load only when needed.
 
 ## Rule upkeep
 
+- One home per rule: each rule is written out in one file, and other files name that file instead of restating it. When a decision changes, the same job finds every old copy (`tools/rule_watch.py find "old wording"`), fixes or deletes each one and lists them. The change is done only when the search finds none.
+- `docs/RULES-UPKEEP.md` has the daily check and the monthly audit that keep rules true.
+
 - Prove a rule earns its place. Sort each rule into one of three: restates code (delete it); a lint, test or hook can enforce it (build the check, confirm it fails on a violation, then delete the sentence); needs judgment (keep it, and test it by running the same task with and without the rule, with the keep-or-cut threshold written down before the first run).
 - Every few months, and after a default model change, audit the rule files, skills and memory for
   duplicates, conflicts, stale assumptions, and descriptions that trigger too broadly. Audit by
