@@ -3,7 +3,7 @@ name: end-of-session
 description: >
   Close-out pass before handing work back: verify with evidence, update docs, clean up scratch
   files, branches and worktrees. Use when the user says wrap up, we are done, hand back, close
-  out, or before you claim a task is complete.
+  out, or before you hand back finished work (not for a quick answer or a single read).
 ---
 
 # End of session
@@ -44,7 +44,8 @@ in the same response as the last change, not later.
       `git ls-files | Select-String '(^|/)[^\w/]$'`
       Remove one with `git rm -- ./-`. The `--` stops the name being read as a flag.
 - [ ] Anything you did not create this session is reported, not deleted.
-- [ ] `git status` shows only intended changes. Generated files are ignored, not committed.
+- [ ] `git status` shows only intended changes. Generated files are ignored, not committed. Where there
+      is no git, compare the changed files with the note you took at the start.
 - [ ] No credential material is tracked:
       `git ls-files | Select-String '(\.pfx|\.cer|\.key|\.p12|\.env)$|secret|password'`
       Review every hit.

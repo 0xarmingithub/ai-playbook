@@ -34,7 +34,8 @@ for small local edits.
 ## 4. Record the ownership baseline
 
 Other sessions, human or agent, may be working in the same checkout. Record what is already
-there and keep the output:
+there and keep the output (where there is no git, note the files you will change and their
+last-modified times instead):
 
 ```powershell
 git -C <repo> worktree list

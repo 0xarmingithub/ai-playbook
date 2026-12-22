@@ -18,7 +18,7 @@ file kept byte-identical in two repositories.
 
 Keep the list of known pairs in the workspace rule file (add a pair the first time it is
 named). Put a one-line pointer to the twin inside both copies, so the one you open names the
-other. Before the pull request:
+other. Before the pull request (without git, check each known pair by hand):
 
 ```powershell
 git diff --name-only <default-branch>...HEAD
