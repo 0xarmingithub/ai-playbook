@@ -75,6 +75,7 @@ the source, or write your own.
 | Skill | Source | Licence as recorded |
 |---|---|---|
 | `humanizer` | `blader/humanizer` | MIT |
+| writing for a reader who was not there, and catch-ups (ideas of `empathize` and `im-back`, our own wording) | `altryne/vstack` | no licence file (checked 2026-12-23); no text copied |
 | `systematic-debugging` | `obra/superpowers` | MIT |
 | `test-driven-development`, `testing-anti-patterns`, `defense-in-depth-validation` | `obra/superpowers-skills` | not recorded |
 | `improve-codebase-architecture`, `grill-me`, `caveman`, `write-a-skill` | `mattpocock/skills` | not recorded |
