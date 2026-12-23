@@ -27,9 +27,9 @@ A routine reads finished session transcripts and writes small linked notes that 
 
 ## Run 1 details
 
-- **Citation:** every fact line ends with `[src: <session id>:L<first>-L<last>]`, optionally followed by a short exact quote. The write step resolves the id and span against the transcript file and, when a quote is given, checks it appears inside those lines. Reject the whole note on any failure and keep the rejected file for review. Cap a span (for example 60 lines) so a citation cannot point at "everything".
+- **Citation:** every fact line ends with `[src: <session id>:L<first>-L<last>]`, optionally followed by a short exact quote. The write step resolves the id and span against the transcript file and, when a quote is given, checks it appears inside those lines. Reject the whole note on any failure and keep the rejected file for review. Cap a span (for example 60 lines) so a citation cannot point at "everything". Check every span and quote inside a citation block, including the second and later ones; a block the parser cannot read to its end rejects the note.
 - **Log:** one append-only file, one line per event with a fixed prefix, such as `## [2026-01-05] ingest | <session id>`. Also log filtered, add, reject, stage, promote, approve and the run totals.
-- **Zero alert:** zero ingested sessions exits non-zero so the scheduler shows a failure. One or two sessions is a quiet no-op.
+- **Zero alert:** zero ingested sessions exits non-zero so the scheduler shows a failure. One or two sessions is a quiet no-op, and those sessions stay unmarked so a later run picks them up.
 - **Code lint (no model cost):** orphans (note not linked from the index), broken links, missing citations, content lines without a citation, transcript hash changed or file missing since the note was written, notes over a size limit, notes whose status is superseded.
 - **Scrub:** before the model sees text, drop sessions containing key or token patterns, redact emails and addresses, and remove instruction-like lines from tool results only ("ignore previous instructions", "save this to memory"). Keep line numbers stable when redacting, because citations depend on them.
 - **Extraction:** keep user turns and tool results. Keep tool-call names, not arguments. Make transcript files read-only.
@@ -42,7 +42,7 @@ A routine reads finished session transcripts and writes small linked notes that 
 
 ## Run 3 details
 
-- **Model lint:** ask a model for stale claims and contradictions. Each finding must carry the transcript id, line span and an exact quote. Code verifies the quote; unverified findings are dropped and counted.
+- **Model lint:** ask a model for stale claims and contradictions. Send each note together with the transcript lines it cites (a model cannot quote what it was not shown), and cover earlier notes too, not only the ones added in this run. Log one line every run, including "0 notes"; a failed call fails the run. Each finding must carry the transcript id, line span and an exact quote. Code verifies the quote; unverified findings are dropped and counted.
 - **Ids and aliases:** a stable id per note, plus aliases, so renames do not break links.
 - **Extend, not create:** when a new note overlaps an existing one (for example 30% word overlap on name plus description), stage it as an extension of the existing note. One writer per run avoids near-duplicate pages (one backfill produced 38%).
 
