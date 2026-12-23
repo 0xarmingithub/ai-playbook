@@ -166,7 +166,7 @@ The repository is also a Claude Code plugin marketplace (`.claude-plugin/marketp
 
 | Plugin | What it loads |
 |---|---|
-| `playbook-skills` | The 8 skills in `shared/`, shown as `playbook-skills:<name>` |
+| `playbook-skills` | The 9 skills in `shared/`, shown as `playbook-skills:<name>` |
 | `playbook-extras` | The skills, the Explore agent and the output style in `extras/`. Its hooks are files only and stay off until you wire them |
 | `playbook-context-mode` | Optional. A guard for context-mode's shell tools. Enable it together with `context-mode`, see `context-mode-default/README.md` |
 
